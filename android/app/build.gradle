@@ -103,6 +103,13 @@ android {
         versionCode 1
         versionName "1.0.0"
 
+        // Chave do Google Maps/Navegacao fica fora do repositorio: vem da variavel de ambiente (EAS) ou do gradle.properties local.
+        def mapsKey = System.getenv('GOOGLE_MAPS_ANDROID_API_KEY') ?: (findProperty('GOOGLE_MAPS_ANDROID_API_KEY') ?: '')
+        if (!mapsKey && gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') || it.toLowerCase().contains('bundle') }) {
+            throw new GradleException('GOOGLE_MAPS_ANDROID_API_KEY nao definida: sem ela o mapa e a navegacao ficam em branco. Defina a variavel no EAS (production) ou no gradle.properties local.')
+        }
+        manifestPlaceholders = [GOOGLE_MAPS_API_KEY: mapsKey]
+
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
     signingConfigs {

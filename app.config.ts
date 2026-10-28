@@ -48,11 +48,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       softwareKeyboardLayoutMode: 'resize',
       ...(existsSync(firebaseFile) ? { googleServicesFile: firebaseFile } : {}),
 
-      config: {
-        googleMaps: {
-          apiKey: 'AIzaSyBGZgGgmNMq6Vew5M6NMS_6DRt5QiGc30U'
-        }
-      }
+      ...(process.env.GOOGLE_MAPS_ANDROID_API_KEY ? { config: { googleMaps: { apiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY } } } : {})
     },
     
     web: {

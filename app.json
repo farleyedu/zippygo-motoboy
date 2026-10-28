@@ -27,15 +27,7 @@
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION"
       ],
-      "package": "com.zippy.zippyboy",
-
-
-
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSyBGZgGgmNMq6Vew5M6NMS_6DRt5QiGc30U"
-        }
-      }
+      "package": "com.zippy.zippyboy"
     },
 
     "web": {
