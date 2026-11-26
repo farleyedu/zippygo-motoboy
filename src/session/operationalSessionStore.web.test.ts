@@ -219,3 +219,35 @@ describe('encerramento por inatividade', () => {
     expect(store.getSnapshot().error).toBe('Seu turno foi encerrado. Confira a operação antes de retomar.');
   });
 });
+
+describe('créditos do turno de entrega', () => {
+  const recusa = 'Os créditos de motoboy deste turno de entrega acabaram (3 de 3 usados). Peça à loja para comprar mais motoboys ou espere o próximo turno.';
+  const semCredito = (code: string) => Object.assign(new Error(recusa), { status: 409, code, details: { dados: { motivo: 'turno_sem_credito' } } });
+
+  it('sessão encerrada por falta de crédito explica o motivo', async () => {
+    const store = boot({ current: async () => ({ ...session, isEnded: true, endReason: 'turno_sem_credito' }) as any });
+    await store.restore();
+    expect(store.getSnapshot().phase).toBe('expired');
+    expect(store.getSnapshot().error).toMatch(/turno de entrega da loja acabaram/);
+  });
+
+  it('retomada recusada mostra a frase do servidor, com os números, e marca o motivo', async () => {
+    const expirada = Object.assign(new Error('Sessao operacional encerrada ou expirada.'), { status: 401, code: 'SESSION_EXPIRED' });
+    const store = boot({ heartbeat: jest.fn().mockResolvedValueOnce({ session, accessToken: 't' }).mockRejectedValue(expirada) as any,
+      recover: async () => { throw semCredito('SESSION_CHANGED'); } });
+    await store.restore();
+    await store.tick();
+    expect(store.getSnapshot().phase).toBe('expired');
+    expect(store.getSnapshot().endReason).toBe('turno_sem_credito');
+    expect(store.getSnapshot().error).toBe(recusa);
+  });
+
+  it('tentar ficar online sem crédito mostra a recusa e não deixa o motoboy online', async () => {
+    const store = boot({ stored: async () => null, start: async () => { throw semCredito('SEM_CREDITO_NO_TURNO'); } });
+    await expect(store.start()).resolves.toBe(false);
+    expect(store.getSnapshot().phase).toBe('error');
+    expect(store.getSnapshot().session).toBeNull();
+    expect(store.getSnapshot().error).toBe(recusa);
+    expect(store.getSnapshot().endReason).toBe('turno_sem_credito');
+  });
+});
