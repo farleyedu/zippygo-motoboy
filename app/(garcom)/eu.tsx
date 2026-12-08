@@ -23,10 +23,11 @@ function Conteudo() {
   const bater = async (acao: 'pausar' | 'voltar', motivo?: string | null) => { setIndo(true); vibrar(); const x = await g.bater(acao, motivo ? { motivo } : {}); setIndo(false); if (!x.ok) g.avisar(x.erro, 'ruim'); };
   const sols = r.resumo.solicitacoes, sessao = equipe.garcom!;
   return <>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Avatar nome={r.resumo.nome} tam={46} /><View style={{ flex: 1 }}><Txt t={17} peso="x">{r.resumo.nome}</Txt><Txt t={12.5} mu>{pausa ? 'Em pausa' : 'Atendendo'} · {sessao.loja.nome}</Txt></View></View>
-    <Papel chamada="Seu turno" titulo={`${dur(min)} de turno`} sub={`${r.resumo.nome}${p ? ` · desde ${p.entradaHora}` : ''}`} carimbo={pausa ? 'EM PAUSA' : 'ATENDENDO'} corCarimbo={pausa ? COR.warn : COR.ok}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Avatar nome={r.resumo.nome} tam={46} /><View style={{ flex: 1 }}><Txt t={17} peso="x">{r.resumo.nome}</Txt><Txt t={12.5} mu>{!p ? 'Sem ponto' : pausa ? 'Em pausa' : 'Atendendo'} · {sessao.loja.nome}</Txt></View></View>
+    {/* dono e gerente entram sem ponto: não há turno para mostrar */}
+    {p && <><Papel chamada="Seu turno" titulo={`${dur(min)} de turno`} sub={`${r.resumo.nome}${p ? ` · desde ${p.entradaHora}` : ''}`} carimbo={pausa ? 'EM PAUSA' : 'ATENDENDO'} corCarimbo={pausa ? COR.warn : COR.ok}
       linhas={[['Mesas atendidas', String(f.mesasAtendidas)], ['Leva o prato em', f.mediaLevarSeg == null ? '—' : `${durCurta(f.mediaLevarSeg / 60)} em média`], ['Tarefas feitas', String(f.total)], ...(p && p.minutosPausa ? [['Pausas', dur(p.minutosPausa)] as [string, string]] : [])]} />
-    <View style={{ flexDirection: 'row', gap: 8 }}><Botao tipo="sec" rotulo={pausa ? 'Voltar ao trabalho' : 'Pausar'} icone={pausa ? Play : Pause} carregando={indo} onPress={() => (pausa ? void bater('voltar') : setPausar(true))} style={{ flex: 1 }} /><Botao tipo="perigo" rotulo="Encerrar turno" icone={Clock} onPress={() => setEncerrar(true)} style={{ flex: 1 }} /></View>
+    <View style={{ flexDirection: 'row', gap: 8 }}><Botao tipo="sec" rotulo={pausa ? 'Voltar ao trabalho' : 'Pausar'} icone={pausa ? Play : Pause} carregando={indo} onPress={() => (pausa ? void bater('voltar') : setPausar(true))} style={{ flex: 1 }} /><Botao tipo="perigo" rotulo="Encerrar turno" icone={Clock} onPress={() => setEncerrar(true)} style={{ flex: 1 }} /></View></>}
     {extensoes.BlocoEu && <extensoes.BlocoEu />}
 
     <Secao titulo="Avisos" />

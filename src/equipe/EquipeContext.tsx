@@ -3,10 +3,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteSecureItem, getSecureItem, setSecureItem } from '../../utils/secureStorage';
 import { buscarFuncoes, ContaEquipe, definirLoja, entrarEquipe, funcoesEmTeste, TokensEquipe } from './equipeApi';
-import { decidirEntrada, ehModo, FuncaoLoja, lojasDoModo, Modo, modosDaConta } from './modos';
+import { decidirEntrada, ehGerenteDaLoja, ehModo, entraSemPonto, FuncaoLoja, lojasDoModo, Modo, modosDaConta } from './modos';
 import { aplicarModoNosAvisos } from './avisosModo';
 
-export type LojaGarcom = { id: string; nome: string; pessoaId: string | null; gerente?: boolean };
+export type LojaGarcom = { id: string; nome: string; pessoaId: string | null; gerente?: boolean; semPonto?: boolean };
 /** `lojas` = todas onde a conta atende mesas; a entrada do turno deixa trocar. */
 export type SessaoGarcom = { conta: ContaEquipe; tokens: TokensEquipe | null; loja: LojaGarcom; lojas?: LojaGarcom[] };
 /** Login conferido esperando o modo. A senha fica só na memória, para abrir o motoboy se ele for o escolhido. */
@@ -109,7 +109,7 @@ export function EquipeProvider({ children }: { children: React.ReactNode }) {
       if (!definido && !funcoesEmTeste) return { ok: false, erro: 'Não foi possível abrir as mesas de ' + loja.loja + '. Tente de novo.' };
       tokens = definido ?? tokens;
     }
-    const paraSessao = (l: FuncaoLoja): LojaGarcom => ({ id: l.estabelecimentoId, nome: l.loja, pessoaId: l.pessoaId, gerente: l.funcoes.includes('gerente_salao') });
+    const paraSessao = (l: FuncaoLoja): LojaGarcom => ({ id: l.estabelecimentoId, nome: l.loja, pessoaId: l.pessoaId, gerente: ehGerenteDaLoja(l), semPonto: entraSemPonto(l) });
     const sessao: SessaoGarcom = { conta: p.conta, tokens, loja: paraSessao(loja), lojas: lojas.map(paraSessao) };
     await setSecureItem(K_GARCOM, JSON.stringify(sessao));
     setGarcom(sessao); definirPendente(null);

@@ -15,7 +15,7 @@ import { Avatar, Botao, Foto, Lemure, Secao, Txt, Vazio } from '../pecas';
 import { aberta, ehMinha, nomeDaArea, plural, primeiro } from '../regras';
 import { EstadoDaTela, SemInternet } from '../Tela';
 import { COR, F, NOME_STATUS, useCores } from '../tema';
-import { adicionar, alergiaDe, buscar, Categoria, contaDaPessoa, ItemNovo, jaPediram, LinhaCarrinho, LinhaRodada, maisPedidos, MESA, moeda, montarItens, porAlvo, precisaEscolher, Produto, quantos, rotuloDoPedido, temEtapas, textoObs, tirarUm, total, ultimaRodada } from './carrinho';
+import { adicionar, alergiaDe, buscar, Categoria, contaDaPessoa, ItemNovo, jaPediram, LinhaCarrinho, LinhaRodada, maisPedidos, MESA, moeda, montarItens, porAlvo, precisaEscolher, precoComAdicionais, Produto, quantos, rotuloDoPedido, temEtapas, textoObs, tirarUm, total, ultimaRodada } from './carrinho';
 import { Campo, Edicao, FolhaPrato, Passo } from './FolhaPrato';
 
 type Vista = 'mesas' | 'montar' | 'rev' | 'rod' | 'enviando' | 'ok';
@@ -40,7 +40,7 @@ export function TelaLancar({ mesaInicial, rodada, pessoa, focada }: { mesaInicia
   useEffect(() => { void lerCardapio(); }, [lerCardapio]);
 
   const produto = useMemo(() => { const mapa = new Map((card?.produtos ?? []).map(p => [p.id, p])); return (id: string) => mapa.get(id); }, [card]);
-  const preco = (id: string) => produto(id)?.preco ?? 0, n = quantos(cart), tot = total(cart, preco), naLinha = (id: string) => quantos(cart, l => l.produtoId === id);
+  const preco = (l: LinhaCarrinho) => { const p = produto(l.produtoId); return p ? precoComAdicionais(p, l.opcoes) : 0; }, n = quantos(cart), tot = total(cart, preco), naLinha = (id: string) => quantos(cart, l => l.produtoId === id);
   const nomeDe = (a: string) => (a === MESA ? 'Mesa toda' : primeiro(mesa?.pessoas.find(p => p.id === a)?.nome) || 'Cliente');
   const rodadaDaMesa = useMemo(() => ultimaRodada(mesa, card), [mesa, card]);
 
@@ -136,15 +136,15 @@ export function TelaLancar({ mesaInicial, rodada, pessoa, focada }: { mesaInicia
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 36 }}>{x.alvo === MESA ? <UtensilsCrossed size={18} color={c.mu} /> : <Avatar nome={nomeDe(x.alvo)} tam={28} />}<Txt t={15} peso="x" style={{ flex: 1 }}>{nomeDe(x.alvo)}</Txt><Txt t={14} mu>{moeda(total(x.linhas, preco))}</Txt></View>
       {x.linhas.map(l => { const p = produto(l.produtoId), txt = textoObs(l); return <View key={l.k} style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: c.ln }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Mudar ${p?.nome ?? 'item'}`} onPress={() => p && setFolha({ p, linha: l })} style={{ flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
-          <View style={{ flex: 1, minWidth: 0 }}><Txt t={14.5} peso="x">{l.qtd}× {p?.nome ?? 'Saiu do cardápio'}</Txt>{!!txt && <Txt t={12.5} mu>{txt}</Txt>}{!!l.alergia && <Txt t={12.5} peso="x" cor={c.badInk}>Alergia: {l.alergia}</Txt>}{l.alvo !== MESA && !contaDaPessoa(mesa, l.alvo) && <Txt t={12} mu>Vai na conta da mesa</Txt>}</View><Txt t={14}>{moeda(l.qtd * preco(l.produtoId))}</Txt>
+          <View style={{ flex: 1, minWidth: 0 }}><Txt t={14.5} peso="x">{l.qtd}× {p?.nome ?? 'Saiu do cardápio'}</Txt>{!!txt && <Txt t={12.5} mu>{txt}</Txt>}{!!l.alergia && <Txt t={12.5} peso="x" cor={c.badInk}>Alergia: {l.alergia}</Txt>}{l.alvo !== MESA && !contaDaPessoa(mesa, l.alvo) && <Txt t={12} mu>Vai na conta da mesa</Txt>}</View><Txt t={14}>{moeda(l.qtd * preco(l))}</Txt>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Tirar ${p?.nome ?? 'item'}`} onPress={() => { vibrar(); const novo = cart.filter(y => y.k !== l.k); setCart(novo); if (!novo.length) setVista('montar'); }} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}><X size={17} color={c.mu} /></Pressable>
       </View>; })}
     </View>);
     barra = <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Txt t={14} mu>{plural(n, 'item', 'itens')}</Txt><Txt t={17} peso="x">{moeda(tot)}</Txt></View>
-      {card && temEtapas(cart, card) && <Botao alto={52} tipo="sec" icone={Clock} rotulo="Entrada agora, principal depois" onPress={() => void mandar(true, montarItens(cart, mesa), false)} />}
-      <Botao alto={56} icone={Send} rotulo="Mandar tudo agora" onPress={() => void mandar(false, montarItens(cart, mesa), false)} />
+      {card && temEtapas(cart, card) && <Botao alto={52} tipo="sec" icone={Clock} rotulo="Entrada agora, principal depois" onPress={() => void mandar(true, montarItens(cart, mesa, card?.produtos ?? []), false)} />}
+      <Botao alto={56} icone={Send} rotulo="Mandar tudo agora" onPress={() => void mandar(false, montarItens(cart, mesa, card?.produtos ?? []), false)} />
     </View>;
   } else if (vista === 'rod') {
     const nr = rod.reduce((s, l) => s + l.qtd, 0);
@@ -153,7 +153,7 @@ export function TelaLancar({ mesaInicial, rodada, pessoa, focada }: { mesaInicia
         <Foto uri={l.foto} nome={l.nome} tam={46} /><View style={{ flex: 1, minWidth: 0 }}><Txt t={14.5} peso="x">{l.nome}</Txt><Txt t={12.5} mu>{[l.quem, l.obs].filter(Boolean).join(' · ')}</Txt>{!!l.alergia && <Txt t={12.5} peso="x" cor={c.badInk}>Alergia: {l.alergia}</Txt>}</View>
         <Passo nome={l.nome} qtd={l.qtd} min={0} onMudar={x => { vibrar(); setRod(rod.map((y, k) => (k === i ? { ...y, qtd: x } : y))); }} />
       </View>)}</>;
-    barra = <Botao alto={56} icone={Send} desligado={!nr} rotulo={nr ? `Pedir agora · ${moeda(rod.reduce((s, l) => s + l.qtd * l.preco, 0))}` : 'Pedir agora'} onPress={() => void mandar(false, rod.filter(l => l.qtd > 0).map(l => ({ produtoId: l.produtoId, qtd: l.qtd, ...(l.obs ? { obs: l.obs } : {}), ...(l.alergia ? { alergia: l.alergia } : {}), ...(l.comandaIds.length ? { comandaIds: l.comandaIds } : {}) })), true)} />;
+    barra = <Botao alto={56} icone={Send} desligado={!nr} rotulo={nr ? `Pedir agora · ${moeda(rod.reduce((s, l) => s + l.qtd * l.preco, 0))}` : 'Pedir agora'} onPress={() => void mandar(false, rod.filter(l => l.qtd > 0).map(l => ({ produtoId: l.produtoId, qtd: l.qtd, ...(l.obs ? { obs: l.obs } : {}), ...(l.alergia ? { alergia: l.alergia } : {}), ...(l.comandaIds.length ? { comandaIds: l.comandaIds } : {}), ...(l.adicionalIds.length ? { adicionalIds: l.adicionalIds } : {}) })), true)} />;
   } else if (!card) corpo = d.erroCardapio ? <Vazio titulo={d.erroCardapio.codigo === 'REDE' ? 'Sem conexão' : 'O cardápio não abriu'} texto={d.erroCardapio.codigo === 'REDE' ? 'Este aparelho ainda não guardou o cardápio. Precisa de internet uma vez.' : d.erroCardapio.message} acao={() => void lerCardapio()} />
     : <View accessibilityRole="progressbar" accessibilityLabel="Abrindo o cardápio" style={{ gap: 10 }}><Skel h={66} r={16} /><Skel h={66} r={16} /><Skel h={66} r={16} /><SkeletonLines lines={2} /></View>;
   else {

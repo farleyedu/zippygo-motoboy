@@ -1,14 +1,15 @@
 import type { ItemMesa, MesaDetalhe } from '../mesa/tipos';
-import { adicionar, alergiaDe, alternarAlergia, buscar, Cardapio, faltando, jaPediram, LinhaCarrinho, livres, maisPedidos, marcarOpcao, MESA, moeda, montarItens, porAlvo, precisaEscolher, Produto, quantos, rotuloDoPedido, temEtapas, textoObs, tirarUm, total, ultimaRodada } from './carrinho';
+import { adicionar, alergiaDe, alternarAlergia, buscar, Cardapio, faltando, jaPediram, LinhaCarrinho, maisPedidos, marcarOpcao, MESA, moeda, montarItens, porAlvo, precisaEscolher, precoComAdicionais, Produto, quantos, rotuloDoPedido, temEtapas, textoObs, tirarUm, total, ultimaRodada } from './carrinho';
 
 const produto = (id: string, nome: string, preco: number, x: Partial<Produto> = {}): Produto => ({ id, categoriaId: 'prin', nome, descricao: null, foto: null, preco, acabou: false, pedidosHoje: 0, combina: null, grupos: [], ...x });
-const ponto = { id: 'g1', nome: 'Ponto da carne', min: 1, max: 1, opcoes: [{ nome: 'Ao ponto', preco: 0 }, { nome: 'Bem passada', preco: 0 }] };
+const ponto = { id: 'g1', nome: 'Ponto da carne', min: 1, max: 1, opcoes: [{ id: 'o1', nome: 'Ao ponto', preco: 0 }, { id: 'o2', nome: 'Bem passada', preco: 0 }] };
 const CARD: Cardapio = {
   autonomia: { regras: {}, limiteCortesia: 0 },
   categorias: [{ id: 'ent', nome: 'Entradas', emoji: null, foto: null, tipo: 'entrada', bebida: false }, { id: 'prin', nome: 'Na brasa', emoji: null, foto: null, tipo: 'principal', bebida: false }, { id: 'beb', nome: 'Bebidas', emoji: null, foto: null, tipo: 'outro', bebida: true }],
   produtos: [produto('pic', 'Picanha', 89.9, { grupos: [ponto], pedidosHoje: 4 }), produto('piz', 'Pizza calabresa', 52, {}), produto('pink', 'Pink lemonade', 16, { categoriaId: 'beb' }), produto('cho', 'Chope Pilsen', 14.9, { categoriaId: 'beb', pedidosHoje: 42 }), produto('bol', 'Bolinho', 34.9, { categoriaId: 'ent' }), produto('gin', 'Gin tônica', 32.9, { categoriaId: 'beb', acabou: true })],
 };
-const preco = (id: string) => CARD.produtos.find(p => p.id === id)!.preco;
+const preco = (l: LinhaCarrinho) => CARD.produtos.find(p => p.id === l.produtoId)!.preco;
+const burger = produto('bur', 'Burger', 30, { grupos: [{ id: 'e', nome: 'Extras', min: 1, max: 2, opcoes: [{ id: 'bacon', nome: 'Bacon', preco: 5 }, { id: 'molho', nome: 'Molho', preco: 0 }] }] });
 const item = (id: string, x: Partial<ItemMesa> = {}): ItemMesa => ({ id, pedidoId: 'p1', produtoId: 'cho', nome: 'Chope Pilsen', foto: null, qtd: 1, preco: 14.9, estado: 'entregue', estacaoId: 'bar', obs: null, alergia: null, comandaIds: ['cm'], tipoPrato: 'outro', bebida: true, refazer: 0, motivoVoltou: null, esperandoGerente: false, esperandoEntrada: false, semPainel: false, cortesia: false, quemLeva: 'garcom', pedidoEm: '2026-12-01T20:00:00Z', tPronto: null, pegouEm: null, pegouNome: null, ...x });
 const MESA7: MesaDetalhe = {
   mesaId: 'm7', sessaoId: 's', mesas: [], lidoEm: 0, itens: [],
@@ -42,13 +43,15 @@ describe('carrinho', () => {
     expect(tirarUm(c, 'cho').map(l => [l.alvo, l.qtd])).toEqual([[MESA, 2]]);
     expect(tirarUm([], 'cho')).toEqual([]);
   });
-  it('opção obrigatória precisa ser escolhida; adicional pago nunca entra sozinho', () => {
-    const p = CARD.produtos[0], pago = produto('x', 'Burger', 30, { grupos: [{ id: 'e', nome: 'Extras', min: 1, max: 2, opcoes: [{ nome: 'Bacon', preco: 5 }] }] });
+  it('opção obrigatória precisa ser escolhida; adicional pago soma no preço', () => {
+    const p = CARD.produtos[0];
     expect(precisaEscolher(p)).toBe(true);
     expect(faltando(p, {})?.id).toBe('g1');
     expect(faltando(p, { g1: ['Ao ponto'] })).toBeNull();
-    expect(livres(pago.grupos[0])).toEqual([]);
-    expect(precisaEscolher(pago)).toBe(false);
+    expect(precisaEscolher(burger)).toBe(true);
+    expect(precoComAdicionais(burger, { e: ['Molho'] })).toBe(30);
+    expect(precoComAdicionais(burger, { e: ['Bacon', 'Molho'] })).toBe(35);
+    expect(montarItens(monta(linha('bur', { opcoes: { e: ['Bacon', 'Molho'] } })), MESA7, [burger])).toEqual([{ produtoId: 'bur', qtd: 1, adicionalIds: ['bacon'], obs: 'Bacon · Molho' }]);
   });
   it('um só troca; vários respeitam o máximo', () => {
     expect(marcarOpcao(ponto, { g1: ['Ao ponto'] }, 'Bem passada')).toEqual({ g1: ['Bem passada'] });
@@ -68,12 +71,12 @@ describe('carrinho', () => {
 describe('mandar', () => {
   it('cada um na sua conta; opção e observação viram texto; mesa toda vai sem conta (o servidor usa a da mesa)', () => {
     const c = monta(linha('pic', { qtd: 2, opcoes: { g1: ['Ao ponto'] }, obs: ['sem cebola'], outra: ' bem quente ', alergia: 'castanha', alvo: 'lu' }), linha('cho'));
-    expect(montarItens(c, MESA7)).toEqual([{ produtoId: 'pic', qtd: 2, obs: 'Ao ponto · sem cebola · bem quente', alergia: 'castanha', comandaIds: ['cl'] }, { produtoId: 'cho', qtd: 1 }]);
+    expect(montarItens(c, MESA7, CARD.produtos)).toEqual([{ produtoId: 'pic', qtd: 2, obs: 'Ao ponto · sem cebola · bem quente', alergia: 'castanha', comandaIds: ['cl'] }, { produtoId: 'cho', qtd: 1 }]);
   });
   it('pessoa sem conta, ou conta já fechada: vai na mesa e a observação diz para quem', () => {
-    expect(montarItens(monta(linha('cho', { alvo: 'be' })), MESA7)).toEqual([{ produtoId: 'cho', qtd: 1, obs: 'para Bento' }]);
+    expect(montarItens(monta(linha('cho', { alvo: 'be' })), MESA7, CARD.produtos)).toEqual([{ produtoId: 'cho', qtd: 1, obs: 'para Bento' }]);
     const fechada = { ...MESA7, comandas: MESA7.comandas.map(x => (x.id === 'cl' ? { ...x, aberta: false } : x)) };
-    expect(montarItens(monta(linha('cho', { alvo: 'lu' })), fechada)[0]).toEqual({ produtoId: 'cho', qtd: 1, obs: 'para Lucas Dias' });
+    expect(montarItens(monta(linha('cho', { alvo: 'lu' })), fechada, CARD.produtos)[0]).toEqual({ produtoId: 'cho', qtd: 1, obs: 'para Lucas Dias' });
   });
   it('observação cabe no limite do servidor', () => { expect(textoObs({ obs: ['x'.repeat(150)], outra: 'y'.repeat(120), opcoes: {} })).toHaveLength(200); });
   it('segurar o principal só quando há entrada e principal', () => {
@@ -81,7 +84,7 @@ describe('mandar', () => {
     expect(temEtapas(monta(linha('piz'), linha('cho')), CARD)).toBe(false);
   });
   it('revisão por pessoa, mesa toda primeiro', () => { expect(porAlvo(monta(linha('cho', { alvo: 'ju' }), linha('piz'), linha('pic', { alvo: 'lu' })), MESA7).map(x => x.alvo)).toEqual([MESA, 'lu', 'ju']); });
-  it('na fila aparece o que é', () => { expect(rotuloDoPedido('7', montarItens(monta(linha('pic', { qtd: 2 }), linha('cho', { qtd: 2 })), MESA7), id => CARD.produtos.find(p => p.id === id)!.nome)).toBe('Mesa 7: 2× Picanha · 2× Chope Pilsen'); });
+  it('na fila aparece o que é', () => { expect(rotuloDoPedido('7', montarItens(monta(linha('pic', { qtd: 2 }), linha('cho', { qtd: 2 })), MESA7, CARD.produtos), id => CARD.produtos.find(p => p.id === id)!.nome)).toBe('Mesa 7: 2× Picanha · 2× Chope Pilsen'); });
   it('dinheiro em reais', () => { expect([moeda(1234.5), moeda(0)]).toEqual(['R$ 1.234,50', 'R$ 0,00']); });
 });
 
@@ -94,6 +97,11 @@ describe('mais uma rodada', () => {
   it('acabou, cancelada ou refeita fica de fora; conta fechada cai na mesa', () => {
     const m = { ...MESA7, comandas: MESA7.comandas.map(x => (x.id === 'cl' ? { ...x, aberta: false } : x)), itens: [item('g', { produtoId: 'gin' }), item('r', { refazer: 1 }), item('c', { estado: 'cancelado' }), item('a', { comandaIds: ['cl'] })] };
     expect(ultimaRodada(m, CARD).map(l => [l.produtoId, l.quem, l.comandaIds])).toEqual([['cho', 'Mesa toda', []]]);
+  });
+  it('rodada repete o adicional pago; se ele saiu do cardápio, fica de fora', () => {
+    const card = { ...CARD, produtos: [...CARD.produtos, { ...burger, categoriaId: 'beb' }] };
+    const m = { ...MESA7, itens: [item('a', { produtoId: 'bur', adicionalIds: ['bacon'] }), item('b', { produtoId: 'bur', adicionalIds: ['sumiu'] })] };
+    expect(ultimaRodada(m, card).map(l => [l.adicionalIds, l.preco])).toEqual([[['bacon'], 35]]);
   });
   it('desta mesa já pediram: sem repetir, do mais novo para o mais antigo', () => { expect(jaPediram({ ...MESA7, itens: [item('a'), item('b', { produtoId: 'pic', pedidoEm: novo }), item('c')] }, CARD).map(p => p.id)).toEqual(['pic', 'cho']); });
 });

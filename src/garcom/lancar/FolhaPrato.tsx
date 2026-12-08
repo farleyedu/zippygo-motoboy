@@ -6,7 +6,7 @@ import type { MesaDetalhe } from '../mesa/tipos';
 import { Botao, Folha, Foto, Txt } from '../pecas';
 import { primeiro } from '../regras';
 import { COR, F, useCores } from '../tema';
-import { ALERGIAS, alergiaDe, alternarAlergia, Cardapio, faltando, LinhaCarrinho, livres, marcarOpcao, MESA, moeda, observacoesProntas, Produto } from './carrinho';
+import { ALERGIAS, alergiaDe, alternarAlergia, Cardapio, faltando, LinhaCarrinho, marcarOpcao, MESA, moeda, observacoesProntas, precoComAdicionais, Produto } from './carrinho';
 
 export type Edicao = Omit<LinhaCarrinho, 'k'>;
 
@@ -53,7 +53,7 @@ export function FolhaPrato({ produto, cardapio, mesa, inicial, editando, onFecha
     onOk({ ...e, outra: e.outra.trim() });
   };
   return <Folha aberta titulo={produto.nome} texto={[moeda(produto.preco), produto.descricao].filter(Boolean).join(' · ')} onFechar={onFechar}
-    rodape={<Botao alto={54} rotulo={`${editando ? 'Salvar' : 'Adicionar'} · ${moeda(produto.preco * e.qtd)}`} onPress={ok} />}>
+    rodape={<Botao alto={54} rotulo={`${editando ? 'Salvar' : 'Adicionar'} · ${moeda(precoComAdicionais(produto, e.opcoes) * e.qtd)}`} onPress={ok} />}>
     {!!alergia && <View accessibilityRole="alert" style={{ flexDirection: 'row', gap: 8, alignItems: 'center', padding: 11, borderRadius: 14, backgroundColor: COR.bad }}>
       <TriangleAlert size={18} color="#fff" /><Txt t={13.5} cor="#fff" style={{ flex: 1 }}><Txt t={13.5} peso="x" cor="#fff">{e.alvo === MESA ? 'Alergia' : `${nome} tem alergia`}:</Txt> {alergia}. A cozinha vai ver.</Txt>
     </View>}
@@ -62,11 +62,9 @@ export function FolhaPrato({ produto, cardapio, mesa, inicial, editando, onFecha
     </Fileira></Bloco>}
     <Bloco titulo="Quantidade"><Passo grande qtd={e.qtd} nome={produto.nome} onMudar={qtd => mudar({ qtd })} /></Bloco>
     {produto.grupos.map(g => {
-      const l = livres(g), pagas = g.opcoes.filter(o => o.preco > 0), precisa = g.min > 0 && l.length > 0;
+      const precisa = g.min > 0 && g.opcoes.length > 0;
       return <Bloco key={g.id} titulo={`${g.nome} ${precisa ? (g.max <= 1 ? '(escolha um)' : `(escolha ${g.min === g.max ? g.min : `de ${g.min} a ${g.max}`})`) : '(se quiser)'}`} erro={erro === g.id}>
-        <Fileira>{l.map(o => <Chip key={o.nome} papel={g.max <= 1 ? 'radio' : 'checkbox'} rotulo={o.nome} on={(e.opcoes[g.id] ?? []).includes(o.nome)} onPress={() => { setErro(null); mudar({ opcoes: marcarOpcao(g, e.opcoes, o.nome) }); }} />)}
-          {pagas.map(o => <Chip key={o.nome} rotulo={`${o.nome} + ${moeda(o.preco)}`} on={false} desligado onPress={() => {}} />)}</Fileira>
-        {pagas.length > 0 && <Txt t={12} mu>Adicional pago ainda não entra na conta da mesa. Lance como item à parte.</Txt>}
+        <Fileira>{g.opcoes.map(o => <Chip key={o.nome} papel={g.max <= 1 ? 'radio' : 'checkbox'} rotulo={o.preco > 0 ? `${o.nome} + ${moeda(o.preco)}` : o.nome} on={(e.opcoes[g.id] ?? []).includes(o.nome)} onPress={() => { setErro(null); mudar({ opcoes: marcarOpcao(g, e.opcoes, o.nome) }); }} />)}</Fileira>
       </Bloco>;
     })}
     <Bloco titulo="Observação"><Fileira>

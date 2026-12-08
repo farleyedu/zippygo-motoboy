@@ -17,8 +17,11 @@ export type FuncaoLoja = {
   mesasLigado: boolean;
 };
 
-/** Funções que abrem o modo Garçom. Gerente de salão entra no Garçom com poderes de gerente. */
-const FUNCOES_GARCOM = ['garcom', 'gerente_salao'];
+/** Funções do salão: batem ponto. Gerente de salão entra no Garçom com poderes de gerente. */
+const FUNCOES_SALAO = ['garcom', 'gerente_salao'];
+/** Funções que abrem o modo Garçom. Dono e gerente da loja entram sem cadastro no salão. */
+const FUNCOES_GARCOM = [...FUNCOES_SALAO, 'dono', 'gerente'];
+const FUNCOES_GERENTE = ['gerente_salao', 'dono', 'gerente'];
 
 function identificador(v: unknown): string | null {
   if (typeof v === 'number') return Number.isSafeInteger(v) && v > 0 ? String(v) : null;
@@ -57,6 +60,10 @@ export function lojaTemModo(loja: FuncaoLoja, modo: Modo): boolean {
   if (modo === 'motoboy') return loja.funcoes.includes('motoboy');
   return loja.mesasContratado && loja.mesasLigado && loja.funcoes.some(f => FUNCOES_GARCOM.includes(f));
 }
+
+export const ehGerenteDaLoja = (loja: FuncaoLoja) => loja.funcoes.some(f => FUNCOES_GERENTE.includes(f));
+/** Dono ou gerente que não é do salão trabalha sem bater ponto. */
+export const entraSemPonto = (loja: FuncaoLoja) => !loja.funcoes.some(f => FUNCOES_SALAO.includes(f));
 
 export function modosDaConta(lojas: FuncaoLoja[]): Modo[] {
   return MODOS.filter(m => lojas.some(l => lojaTemModo(l, m)));

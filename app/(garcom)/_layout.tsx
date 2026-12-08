@@ -64,15 +64,16 @@ function Dentro() {
   // na mesa o aviso sobe para não tapar os botões dela
   const naMesa = usePathname().startsWith('/mesa/');
   // Quem já abriu com ponto entra direto; quem acabou de bater vê o resumo antes de seguir.
-  const [passou, setPassou] = useState(false), primeira = useRef(true);
+  const [passou, setPassou] = useState(false), primeira = useRef(true), semPonto = !!useEquipe().garcom?.loja.semPonto;
   useEffect(() => {
     if (!g.retrato) return;
     if (primeira.current) { primeira.current = false; if (ponto) setPassou(true); }
-    if (!ponto) setPassou(false);
-  }, [g.retrato, ponto]);
+    if (!ponto && !semPonto) setPassou(false);
+  }, [g.retrato, ponto, semPonto]);
+  const liberado = passou && (!!ponto || semPonto);
   return <DadosProvider><View style={{ flex: 1 }}>
-    {passou && ponto ? <Abas /> : <Entrada onSeguir={() => setPassou(true)} />}
-    <FolhaMesa /><FilaEnviada /><FimDoTurno /><AvisoNaTela acima={56 + Math.max(insets.bottom, 8) + (naMesa ? 70 : 0)} />{passou && ponto ? <FaixaNoTopo /> : null}
+    {liberado ? <Abas /> : <Entrada onSeguir={() => setPassou(true)} />}
+    <FolhaMesa /><FilaEnviada /><FimDoTurno /><AvisoNaTela acima={56 + Math.max(insets.bottom, 8) + (naMesa ? 70 : 0)} />{liberado ? <FaixaNoTopo /> : null}
   </View></DadosProvider>;
 }
 

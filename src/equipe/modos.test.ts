@@ -1,4 +1,4 @@
-import { decidirEntrada, funcoesSimuladas, lerFuncoes, lojasDoModo, modosDaConta, outroModo } from './modos';
+import { decidirEntrada, funcoesSimuladas, lerFuncoes, lojasDoModo, modosDaConta, outroModo, ehGerenteDaLoja, entraSemPonto } from './modos';
 import { avisoPermitido } from './avisosModo';
 import { telaAtual } from './rotaAtual';
 
@@ -93,5 +93,14 @@ describe('loja com identificador do servidor', () => {
     const [l] = lerFuncoes({ success: true, data: [{ estabelecimentoId: '0b2f7a52-4a64-4f0e-9d2e-6c1f8a3b9e10', nome: 'Casa Brasa', funcoes: ['garcom'], pessoaId: 'a1b2c3d4-0000-4000-8000-000000000001', mesasContratado: true, mesasLigado: true }] });
     expect(l).toMatchObject({ estabelecimentoId: '0b2f7a52-4a64-4f0e-9d2e-6c1f8a3b9e10', loja: 'Casa Brasa', pessoaId: 'a1b2c3d4-0000-4000-8000-000000000001' });
     expect(modosDaConta([l])).toEqual(['garcom']);
+  });
+});
+
+describe('dono e gerente', () => {
+  it('entram como garçom, mandam como gerente e não batem ponto', () => {
+    const [dono, salao] = lerFuncoes([{ estabelecimentoId: 'a', nome: 'A', funcoes: ['dono'] }, { estabelecimentoId: 'b', nome: 'B', funcoes: ['gerente', 'garcom'] }]);
+    expect(modosDaConta([dono])).toEqual(['garcom']);
+    expect([ehGerenteDaLoja(dono), entraSemPonto(dono)]).toEqual([true, true]);
+    expect([ehGerenteDaLoja(salao), entraSemPonto(salao)]).toEqual([true, false]);
   });
 });
