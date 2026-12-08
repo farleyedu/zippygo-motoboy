@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useRouter, useSegments } from 'expo-router';
+import { telaAtual } from '../equipe/rotaAtual';
 import { Check, ChevronRight, Clock, X } from 'lucide-react-native';
 import { useDeliveryCompletion } from '../contexts/DeliveryCompletionContext';
 import { useOperationalSession } from '../contexts/OperationalSessionContext';
@@ -11,7 +12,7 @@ import { money } from './Kit';
 import { orderLabel,receiptLabel } from '../delivery/ifoodRules';
 
 export function OperationalNotice({ onInspectRoute }: { onInspectRoute?: () => void }) {
-  const completion = useDeliveryCompletion(), turn = useOperationalSession(), router = useRouter(), segments = useSegments();
+  const completion = useDeliveryCompletion(), turn = useOperationalSession(), router = useRouter(), segments = useSegments(), tela = telaAtual(segments);
   const { colors } = useZippyTheme(), pending = ['pending', 'sending'].includes(completion.draft?.phase || '');
   const offer = turn.queue?.offer, [now, setNow] = useState(Date.now());
   useEffect(() => { if (!offer || turn.deferredOfferId !== offer.offerId) return; setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [offer?.offerId, turn.deferredOfferId]);
@@ -24,7 +25,7 @@ export function OperationalNotice({ onInspectRoute }: { onInspectRoute?: () => v
   </View>;
   return <>
     {!!offer?.offerId && turn.deferredOfferId === offer.offerId && seconds > 0 && row(`Nova oferta · ${gain == null ? `${offer.stops.length} pedidos` : money(gain)} · responder em ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, turn.showOffer)}
-    {pending && completion.draft && String(segments[0]) !== 'entregaPendente' && row(`Pedido ${orderLabel(completion.draft.context, completion.draft.context.pedidoId)} · ${completion.busy ? 'sincronizando' : 'conclusão aguardando confirmação'}`, () => router.push('/entregaPendente'))}
+    {pending && completion.draft && tela !== 'entregaPendente' && row(`Pedido ${orderLabel(completion.draft.context, completion.draft.context.pedidoId)} · ${completion.busy ? 'sincronizando' : 'conclusão aguardando confirmação'}`, () => router.push('/entregaPendente'))}
     {completion.notice && row(`Pedido ${receiptLabel(completion.notice)} · entrega concluída`, () => router.push({ pathname: '/entregaConcluida', params: { operation: completion.notice!.operationId } }), completion.clearNotice, true)}
     {turn.routeNotice && row(turn.routeNotice.kind === 'cancelled' ? 'A loja cancelou um pedido · confira a fila atual' : 'Sua rota foi atualizada · confira a sequência', () => { turn.clearRouteNotice(); if (onInspectRoute) onInspectRoute(); else router.navigate(operationalDestination(turn.store.getSnapshot().queue, Platform.OS)); }, turn.clearRouteNotice)}
     {turn.transferNotice && row(`Pedido #${turn.transferNotice.pedidoId} · ${turn.transferNotice.status === 'pending_approval' ? 'transferência aguardando a loja' : turn.transferNotice.status === 'completed' ? 'transferência confirmada' : turn.transferNotice.status === 'rejected' ? 'transferência recusada' : 'transferência cancelada'}`, () => router.push({ pathname: '/acompanharTransferencia', params: { id: String(turn.transferNotice!.id) } }), turn.transferNotice.status === 'pending_approval' ? undefined : () => turn.setTransferNotice(null), turn.transferNotice.status === 'completed')}

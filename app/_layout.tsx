@@ -28,6 +28,10 @@ import { OperationalConflictDialog } from '@/src/ui/OperationalConflictDialog';
 import { configureChatChannels } from '@/src/chat/push';
 import { operationalDestination, operationalPageRedirect } from '@/src/delivery/operationalDestination';
 
+import { telaAtual } from '@/src/equipe/rotaAtual';
+import { EquipeProvider } from '@/src/equipe/EquipeContext';
+import { AVISO_ESCONDIDO, avisoDoModo, avisoPermitido, modoAtivo } from '@/src/equipe/avisosModo';
+
 import '../components/locationTask';
 
 // 🔍 DEBUG: Network debug removido - interceptação limpa ativada
@@ -67,6 +71,7 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
+      <EquipeProvider>
       <ZippyThemeProvider>
       <OperationalSessionProvider>
       <DeliveryCompletionProvider>
@@ -78,6 +83,7 @@ export default function RootLayout() {
       </DeliveryCompletionProvider>
       </OperationalSessionProvider>
       </ZippyThemeProvider>
+      </EquipeProvider>
     </AuthProvider>
   );
 }
@@ -86,7 +92,7 @@ function RootLayoutNav() {
   const colorScheme = useColorScheme();
   const turn = useOperationalSession(), auth = useAuth(), router = useRouter(), segments = useSegments();
   const preferences = useZippyTheme();
-  const current = String(segments[0] || 'index');
+  const current = telaAtual(segments);
   const completion = useDeliveryCompletion();
   const navigation = useRootNavigationState();
   const consumedResponse = useRef('');
@@ -177,6 +183,10 @@ function RootLayoutNav() {
     if (Platform.OS === 'web') return;
     Notifications.setNotificationHandler({ handleNotification: async notification => {
       const data = notification.request.content.data;
+      // Cada modo só mostra os próprios avisos (os de hoje são do motoboy).
+      if (!avisoPermitido(data, modoAtivo())) return AVISO_ESCONDIDO;
+      // Garçom com o app aberto: a faixa e a vibração dele já avisam; o do sistema seria em dobro.
+      if (avisoDoModo(data) === 'garcom') return AVISO_ESCONDIDO;
       let allowed = !(data?.chatMessageId || data?.offerId) || data.recipientSessionId === turn.session?.sessionId;
       if (typeof data?.offerId === 'string') {
         const sessionId = turn.store.getSnapshot().session?.sessionId;
@@ -197,7 +207,7 @@ function RootLayoutNav() {
     } });
   }, [preferences.sound, preferences.vibration, turn.session?.sessionId, turn.store]);
   useEffect(() => {
-    if (navigation?.key && !auth.isLoading && !auth.user && !auth.restoreError && current !== '(auth)' && current !== 'index') router.replace('/(auth)/login');
+    if (navigation?.key && !auth.isLoading && !auth.user && !auth.restoreError && current !== '(auth)' && current !== 'index' && current !== '(garcom)' && current !== 'modo') router.replace('/(auth)/login');
   }, [navigation?.key,auth.isLoading, auth.user, auth.restoreError, current, router]);
   useEffect(() => {
     if (!navigation?.key || auth.isLoading || !auth.user || !auth.estabelecimentoAtual) return;
@@ -208,33 +218,33 @@ function RootLayoutNav() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack screenOptions={{ headerShown: false, animation: 'fade', animationDuration: 180, freezeOnBlur: true }}>
-        <Stack.Screen name="permissoes" options={{ headerShown: false }} />
-        <Stack.Screen name="permissaoNegada" options={{ headerShown: false }} />
-        <Stack.Screen name="sessaoEncerrada" options={{ headerShown: false }} />
-        <Stack.Screen name="pedido/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="conversas" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/permissoes" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/permissaoNegada" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/sessaoEncerrada" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/pedido/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/conversas" options={{ headerShown: false }} />
         {/* Telas de autenticação */}
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
 
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="selecionarRestaurante" options={{ headerShown: false }} />
-        <Stack.Screen name="solicitarRestaurante" options={{ headerShown: false }} />
-        <Stack.Screen name="solicitacoesVinculo" options={{ headerShown: false }} />
-        <Stack.Screen name="convite/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="(motoboy)/selecionarRestaurante" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/solicitarRestaurante" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/solicitacoesVinculo" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/convite/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/modal" options={{ presentation: 'modal' }} />
 
         {/* ✅ Oculta o topo da tela confirmacaoEntrega */}
-        <Stack.Screen name="confirmacaoEntrega" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/confirmacaoEntrega" options={{ headerShown: false }} />
 
         {/* Tela de verificação de código */}
-        <Stack.Screen name="VerificationScreen" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/VerificationScreen" options={{ headerShown: false }} />
 
         {/* Tela de divisão de pagamento */}
-        <Stack.Screen name="dividirPagamento" options={{ headerShown: false }} />
+        <Stack.Screen name="(motoboy)/dividirPagamento" options={{ headerShown: false }} />
 
         {/* Nova tela de exemplo da sacola (como modal transparente sobre o mapa) */}
         <Stack.Screen
-          name="ExemploSacolaScreen"
+          name="(motoboy)/ExemploSacolaScreen"
           options={{
             headerShown: false,
             presentation: 'transparentModal',

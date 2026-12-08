@@ -33,8 +33,9 @@ export type OperationalPorts = {
   stopMonitor: () => Promise<void>;
   locationOptional?: boolean;
 };
-export function operationalError(error: unknown): { message: string; status?: number; code?: string; details?: { sessionId?: string } } {
-  const value = error as { message?: string; status?: number; code?: string; details?: { sessionId?: string }; response?: { status?: number; data?: { code?: string; error?: string; details?: { sessionId?: string } } } };
+type OperationalErrorDetails = { sessionId?: string; dados?: { motivo?: string } };
+export function operationalError(error: unknown): { message: string; status?: number; code?: string; details?: OperationalErrorDetails } {
+  const value = error as { message?: string; status?: number; code?: string; details?: OperationalErrorDetails; response?: { status?: number; data?: { code?: string; error?: string; details?: OperationalErrorDetails } } };
   const rawMessage = value?.response?.data?.error || value?.message;
   const message = value?.code === 'ERR_NETWORK' || rawMessage && /^(Failed to fetch|Network request failed|Network Error)$/i.test(rawMessage)
     ? 'Não foi possível conectar. Reconecte e tente novamente; seus dados foram preservados.'
@@ -46,8 +47,16 @@ export function isInactivityEnd(reason?: string | null): boolean {
 }
 // O prazo e o destino dos pedidos são decididos pelo servidor; aqui só se explica o resultado.
 export const INACTIVITY_END_MESSAGE = 'Seu turno foi encerrado por inatividade (7 horas sem uso do aplicativo). Os pedidos que estavam com você ficaram sob gestão do estabelecimento; fale com a loja para saber o andamento.';
-export function endedMessage(reason: string | null | undefined, fallback: string): string {
-  return isInactivityEnd(reason) ? INACTIVITY_END_MESSAGE : fallback;
+// "Turno de entrega" é o da loja (créditos de motoboy), diferente do turno do motoboy no app.
+export const NO_CREDIT_REASON = 'turno_sem_credito';
+export function isNoCreditEnd(reason?: string | null): boolean {
+  return reason === NO_CREDIT_REASON;
+}
+export const NO_CREDIT_END_MESSAGE = 'Os créditos de motoboy deste turno de entrega da loja acabaram e você ficou offline. Fale com a loja: quando ela comprar mais motoboys ou começar um turno de entrega novo, inicie seu turno outra vez.';
+/** `fromServer`: a recusa veio com a frase do servidor (com os números da loja), que tem prioridade. */
+export function endedMessage(reason: string | null | undefined, fallback: string, fromServer = false): string {
+  if (isInactivityEnd(reason)) return INACTIVITY_END_MESSAGE;
+  return isNoCreditEnd(reason) && !fromServer ? NO_CREDIT_END_MESSAGE : fallback;
 }
 export const PENDING_WORK_END_MESSAGE = 'Você ainda tem pedidos com você. Se confirmar o encerramento, eles ficam sob responsabilidade operacional do estabelecimento e saem da sua rota.';
 export function isPendingWorkRefusal(error: unknown): boolean {
@@ -85,10 +94,10 @@ export function createOperationalSessionStore(ports: OperationalPorts) {
   const matches = (version: number) => version === epoch && identity !== null;
   const assertCurrent = (version: number) => { if (!matches(version)) throw new Error('O contexto mudou.'); };
 
-  async function invalidate(message: string, version = epoch, endReason: string | null = null) {
+  async function invalidate(message: string, version = epoch, endReason: string | null = null, fromServer = false) {
     if (!matches(version)) return;
     ++epoch; const nextVersion = epoch;
-    update({ phase: 'expired', error: endedMessage(endReason, message), endReason, session: null, queue: null, conflict: null, locationLimited: false });
+    update({ phase: 'expired', error: endedMessage(endReason, message, fromServer), endReason, session: null, queue: null, conflict: null, locationLimited: false });
     await ports.stopMonitor();
     if (!matches(nextVersion)) return;
     monitorMode = null;
@@ -104,7 +113,8 @@ export function createOperationalSessionStore(ports: OperationalPorts) {
       return;
     }
     if (failure.status === 401 || failure.code === 'SESSION_CHANGED' || failure.code === 'LINK_FORBIDDEN') {
-      await invalidate(failure.message, version, isInactivityEnd(failure.code) ? failure.code! : null);
+      const noCredit = isNoCreditEnd(failure.details?.dados?.motivo);
+      await invalidate(failure.message, version, noCredit ? NO_CREDIT_REASON : isInactivityEnd(failure.code) ? failure.code! : null, noCredit);
       return;
     }
     if (failure.code === 'SESSION_CONFLICT' && failure.details?.sessionId) {
@@ -115,7 +125,7 @@ export function createOperationalSessionStore(ports: OperationalPorts) {
       : state.permissions && !state.permissions.ready && !ports.locationOptional ? 'permission-required'
       : failure.status && failure.status >= 400 && failure.status < 500 ? 'online'
       : 'reconnecting';
-    update({ phase, error: failure.message });
+    update({ phase, error: failure.message, ...(isNoCreditEnd(failure.details?.dados?.motivo) ? { endReason: NO_CREDIT_REASON } : null) });
   }
   function run(action: (version: number, owner: Identity) => Promise<boolean>, kind = ''): Promise<boolean> {
     if (operation) return Promise.resolve(false);
@@ -261,7 +271,7 @@ export function createOperationalSessionStore(ports: OperationalPorts) {
       return permissions;
     },
     start: () => runAfterIdle(async (version, owner) => {
-      update({ phase: 'starting', error: null, conflict: null, pendingWorkEnd: false });
+      update({ phase: 'starting', error: null, conflict: null, pendingWorkEnd: false, endReason: null });
       const permissions = await readPermissions(); assertCurrent(version); update({ permissions });
       // Na Web o turno começa sem GPS (a limitação é informada); no app nativo a permissão continua obrigatória.
       if (!permissions.ready && !ports.locationOptional) { update({ phase: 'permission-required', error: permissions.locationConsentGranted === false

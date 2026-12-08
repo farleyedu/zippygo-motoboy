@@ -10,11 +10,13 @@ import { getSecureItem } from '../../utils/secureStorage';
 import { AccountNotice } from '../../src/ui/AccountKit';
 import { AccessKey } from '../../src/ui/AccessKey';
 import { SessionReplacementDialog } from '../../src/ui/SessionReplacementDialog';
+import { useEquipe } from '../../src/equipe/EquipeContext';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { colors, dark } = useZippyTheme();
   const { signIn, isLoading: authLoading } = useAuth();
+  const equipe = useEquipe();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [loading, setLoading] = useState(false);
@@ -40,6 +42,19 @@ export default function LoginScreen() {
     try {
       const pending = confirmed ? confirmation : null;
       if (confirmed && !pending) return;
+      if (!confirmed) {
+        // Login neutro: a conta diz se a pessoa trabalha como garçom, motoboy ou escolhe.
+        const passo = await equipe.entrar(email.trim(), senha, remember);
+        if (!alive.current) return;
+        if (typeof passo === 'object') { setFailure(passo.erro || 'Não foi possível entrar. Tente novamente.'); return; }
+        if (passo === 'escolher') { router.replace('/modo'); return; }
+        if (passo === 'garcom') {
+          const aberto = await equipe.abrirGarcom();
+          if (!alive.current) return;
+          if (aberto.ok) router.replace('/(garcom)/agora'); else setFailure(aberto.erro);
+          return;
+        }
+      }
       const result = await signIn(pending?.email ?? email.trim(), pending?.senha ?? senha, pending?.remember ?? remember, pending?.sessionId);
       if (!alive.current) return;
       if (result.requiresSessionConfirmation && result.activeSessionId) {
@@ -48,8 +63,9 @@ export default function LoginScreen() {
         if (confirmed) setFailure('A sessão ativa mudou. Confira o aviso e confirme novamente.');
       } else if (result.success) {
         setConfirmation(null);
+        await equipe.confirmarMotoboy();
         router.replace(result.requiresEstablishmentSelection ? '/selecionarRestaurante' : '/');
-      } else setFailure(result.error || 'Não foi possível entrar. Tente novamente.');
+      } else { equipe.esquecerPendente(); setFailure(result.error || 'Não foi possível entrar. Tente novamente.'); }
     } catch {
       if (alive.current) setFailure('Não foi possível entrar. Confira sua conexão e tente novamente.');
     } finally {
@@ -59,10 +75,10 @@ export default function LoginScreen() {
   };
 
   return <AuthScreen>
-    <Header title="Seu caminho continua." subtitle="Bom te ver por aqui." onBack={() => { if (!blocked) router.replace('/(auth)/welcome'); }} />
+    <Header title="ZippyGo Equipe" subtitle="Garçom e motoboy" onBack={() => { if (!blocked) router.replace('/(auth)/welcome'); }} />
     <View style={{ width: 75, height: 75, borderRadius: 25, backgroundColor: dark ? '#243141' : '#d6e0ee', borderWidth: 1, borderColor: dark ? '#7597c466' : '#bbcbdf', marginTop: 4, marginBottom: 11, boxShadow: dark ? '0 7px 0 #151e2a, 0 14px 26px #0004' : '0 7px 0 #b7c6d9, 0 14px 24px #607a9d17', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{dark && <Gradient colors={['#344761', '#243141']} angle={140} />}<View style={{zIndex:1}}><AccessKey color={dark ? '#bad3f4' : '#456289'}/></View></View>
-    <Text style={{ fontFamily: 'ManropeExtraBold', fontSize: 29, lineHeight: 32, letterSpacing: -1.2, color: colors.ink, marginTop: 15, marginBottom: 12 }}>{'Entre e faça\nacontecer.'}</Text>
-    <Text style={{ fontFamily: 'Manrope', fontSize: 13, lineHeight: 22, color: colors.muted, marginBottom: 20 }}>Sua equipe e sua próxima rota estão aqui.</Text>
+    <Text style={{ fontFamily: 'ManropeExtraBold', fontSize: 29, lineHeight: 32, letterSpacing: -1.2, color: colors.ink, marginTop: 15, marginBottom: 12 }}>{'Entrar'}</Text>
+    <Text style={{ fontFamily: 'Manrope', fontSize: 13, lineHeight: 22, color: colors.muted, marginBottom: 20 }}>Use o e-mail e a senha do seu cadastro.</Text>
     <View style={{ gap: 16 }}>
       <Field compact label="E-mail" value={email} onChangeText={setEmail} placeholder="voce@exemplo.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" error={errors.email} editable={!blocked} maxLength={200} />
       <Field compact label="Senha" value={senha} onChangeText={setSenha} placeholder="Sua senha" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" error={errors.senha} editable={!blocked} returnKeyType="go" onSubmitEditing={() => void handleLogin()} />

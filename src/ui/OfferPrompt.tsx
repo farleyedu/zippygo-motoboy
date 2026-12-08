@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter, useSegments } from 'expo-router';
+import { telaAtual } from '../equipe/rotaAtual';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Clock, EyeOff, LucideIcon, MapPin, Navigation, Package, Route, Store, Timer, TrendingUp, Wallet, X } from 'lucide-react-native';
 import Mapa from '../../components/Mapa';
@@ -19,7 +20,7 @@ import { orderLabel } from '../delivery/ifoodRules';
 // O mapa da oferta não usa o motor de navegação da rota em andamento.
 export function OfferPrompt() {
   const turn = useOperationalSession(), completion = useDeliveryCompletion(), action = useRouteAction({ allowWithoutLocation: true });
-  const { colors, reducedMotion } = useZippyTheme(), segments = useSegments(), router = useRouter(), insets = useSafeAreaInsets();
+  const { colors, reducedMotion } = useZippyTheme(), segments = useSegments(), tela = telaAtual(segments), router = useRouter(), insets = useSafeAreaInsets();
   const size = useWindowDimensions(), offer = turn.queue?.offer, [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState<number[]>([]), [confirm, setConfirm] = useState<'accept' | 'reject' | null>(null);
   const [focusedId, setFocusedId] = useState<number | undefined>();
@@ -32,8 +33,8 @@ export function OfferPrompt() {
   useEffect(() => { if (offer && seconds === 0) void turn.store.refreshQueue(); }, [offer?.offerId, seconds, turn.store]);
   const blocked = ['pending', 'sending'].includes(completion.draft?.phase || '');
   const visible = !!offer?.offerId && seconds > 0 && !!turn.session && !['offline', 'expired', 'ending'].includes(turn.phase)
-    && turn.deferredOfferId !== offer.offerId && String(segments[0]) !== 'oferta';
-  const canDefer = blocked || String(segments[0]) === 'mapa' && !!turn.queue?.current?.pickedUpAtUtc;
+    && turn.deferredOfferId !== offer.offerId && tela !== 'oferta';
+  const canDefer = blocked || tela === 'mapa' && !!turn.queue?.current?.pickedUpAtUtc;
   useEffect(() => {
     if (!visible) return;
     Keyboard.dismiss();

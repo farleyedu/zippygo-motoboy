@@ -224,7 +224,7 @@ function Checkout({ detail, stop }: { detail: OperationalOrderDetail; stop: Rout
         <Text style={{ fontFamily: 'ManropeExtraBold', fontSize: 24, letterSpacing: -1, color: colors.ink }}>{detail.total == null ? 'Não informado' : money(detail.total)}</Text>
       </View>
       <View style={{ height: 1, backgroundColor: colors.line, marginVertical: 4 }} />
-      <Row icon={paid ? CircleCheck : Banknote} label={paid ? 'Pagamento' : 'Forma prevista'}>{value(paid ? 'Recebido' : detail.formaPagamento || 'A conferir', paid ? colors.success : colors.warning)}</Row>
+      <Row icon={paid ? CircleCheck : Banknote} label={paid ? 'Pagamento' : 'Forma prevista'}>{value(paid ? 'Recebido' : detail.formaPagamento || 'Cobrar na entrega', paid ? colors.success : colors.warning)}</Row>
       {!paid && detail.troco != null && detail.troco > 0 && <Row icon={Banknote} label="Cliente paga com">{value(money(detail.troco))}</Row>}
       <Row icon={KeyRound} label="Código de entrega">{value(detail.requerCodigoEntrega ? 'Obrigatório' : 'Dispensado', detail.requerCodigoEntrega ? colors.warning : colors.success)}</Row>
       {gain != null && <Row icon={Wallet} label="Sua taxa de entrega">{value(`+ ${money(gain)}`, colors.success)}</Row>}
