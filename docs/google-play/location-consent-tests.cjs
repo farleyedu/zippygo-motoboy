@@ -147,24 +147,24 @@ async function screenFixture(options = {}) {
   const f = consentFixture(options), session = fixture(false, { permissions: f.permissions.readOperationalPermissions });
   const navigation = [], colors = { ink: '#fff', muted: '#aaa', accent: '#2872e3' };
   await session.store.restore();
-  const { default: Screen } = loadScreen('app/permissoes.tsx', {
+  const { default: Screen } = loadScreen('app/(motoboy)/permissoes.tsx', {
     'react-native': { Platform: { OS: 'android' }, Text: 'Text', View: 'View' },
     'expo-router': { useRouter: () => ({ push: value => navigation.push(value), replace: value => navigation.push(value) }), useLocalSearchParams: () => ({}) },
     'expo-router/react-navigation': { useIsFocused: () => true },
     'lucide-react-native': { Bell: 'Icon', LocateFixed: 'Icon', MapPin: 'Icon', Navigation: 'Icon', ShieldCheck: 'Icon' },
-    '../src/contexts/AuthContext': { useAuth: () => ({ user: { id: 'qa' }, estabelecimentoAtual: { id: 'loja-qa', nome: 'Loja teste' } }) },
-    '../src/contexts/OperationalSessionContext': { useOperationalSession: () => ({
+    '../../src/contexts/AuthContext': { useAuth: () => ({ user: { id: 'qa' }, estabelecimentoAtual: { id: 'loja-qa', nome: 'Loja teste' } }) },
+    '../../src/contexts/OperationalSessionContext': { useOperationalSession: () => ({
       ...React.useSyncExternalStore(session.store.subscribe, session.store.getSnapshot), store: session.store, busy: false,
     }) },
-    '../src/hooks/useOperationalAccess': { useOperationalAccess: () => true },
-    '../services/operationalPermissions': f.permissions,
-    '../src/ui/Kit': { Button: 'Button', Entrance: 'Entrance', Feedback: 'Feedback', Header: 'Header', Pill: 'Pill', Screen: 'Screen', Surface: 'Surface', type: { title: {}, body: {}, small: {} } },
-    '../src/ui/LogoutAction': { LogoutAction: 'Logout' }, '../src/ui/theme': { useZippyTheme: () => ({ colors }) },
-    '../services/browserNativeTest': { browserNativeTest: false },
-    '../services/webLocationPermission': { WebLocationPermissionError: class extends Error {} },
-    '../src/delivery/operationalDestination': { permissionIntent: () => 'start', permissionReturn: () => '/', operationalDestination: () => '/home' },
-    '../services/locationDisclosureConsent': f.consent,
-    '../src/ui/LocationDisclosureDialog': { LocationDisclosureDialog: 'DisclosureDialog' },
+    '../../src/hooks/useOperationalAccess': { useOperationalAccess: () => true },
+    '../../services/operationalPermissions': f.permissions,
+    '../../src/ui/Kit': { Button: 'Button', Entrance: 'Entrance', Feedback: 'Feedback', Header: 'Header', Pill: 'Pill', Screen: 'Screen', Surface: 'Surface', type: { title: {}, body: {}, small: {} } },
+    '../../src/ui/LogoutAction': { LogoutAction: 'Logout' }, '../../src/ui/theme': { useZippyTheme: () => ({ colors }) },
+    '../../services/browserNativeTest': { browserNativeTest: false },
+    '../../services/webLocationPermission': { WebLocationPermissionError: class extends Error {} },
+    '../../src/delivery/operationalDestination': { permissionIntent: () => 'start', permissionReturn: () => '/', operationalDestination: () => '/home' },
+    '../../services/locationDisclosureConsent': f.consent,
+    '../../src/ui/LocationDisclosureDialog': { LocationDisclosureDialog: 'DisclosureDialog' },
   });
   let tree;
   await renderer.act(async () => { tree = renderer.create(React.createElement(Screen)); });

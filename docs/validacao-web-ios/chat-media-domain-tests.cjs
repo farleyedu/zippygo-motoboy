@@ -87,7 +87,7 @@ const run = async (name, test) => { await test(); cases.push(name); console.log(
     'lucide-react-native': Object.fromEntries(['Mic','Pause','Play','Send','Trash2','X'].map(name => [name, name])),
     '../ui/theme': { useZippyTheme: () => ({ colors: {}, dark: false }) },
     './media': { openChatFile: async () => { downloads++; if (rejectDownload) throw new Error('rede'); return 'file:///audio-' + downloads + '.m4a'; } },
-    '../../services/browserNativeTest': { browserNativeTest: false }, './BrowserAudioComposer': { BrowserAudioComposer: () => null },
+    '../../services/browserNativeTest': { browserNativeTest: false }, './BrowserAudioComposer': { BrowserAudioComposer: () => null }, './VoiceComposer': { VoiceComposer: () => null },
   });
   const button = (tree, label) => tree.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === label);
   await run('Um toque inicia o player ainda preparando e outro toque pausa sem ficar bloqueado', async () => {

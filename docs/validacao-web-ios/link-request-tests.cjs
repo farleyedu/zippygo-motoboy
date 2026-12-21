@@ -26,8 +26,12 @@ const results = [], errors = [];
         const body = req.postData() ? req.postDataJSON() : null;
         calls.push({ method: req.method(), path: url.pathname, body });
         const ok = data => route.fulfill({ json: { success: true, data } });
+        // O login neutro da equipe vem antes e descobre as funções; a sessão do motoboy só abre no segundo login.
+        if (url.pathname.endsWith('/me/funcoes')) return ok(links.map(link => ({ estabelecimentoId: link.estabelecimentoId, nome: link.nome, funcoes: ['motoboy'] })));
+        if (url.pathname.endsWith('/auth/login') && req.postDataJSON().clientApp === 'equipe' && !invalidPassword)
+          return ok({ accessToken: 'equipe-qa', refreshToken: 'equipe-refresh-qa', user: { id: 'qa', nome: 'Motoboy QA', email: 'qa@exemplo.com' } });
         if (url.pathname.endsWith('/auth/login')) {
-          assert.equal(body.clientApp, 'motoboy');
+          if (!invalidPassword) assert.equal(body.clientApp, 'motoboy');
           if (invalidPassword) return route.fulfill({ status: 401, json: { success: false, error: 'Usuário ou senha inválidos.' } });
           return ok({ accessToken: 'account-qa', refreshToken: 'refresh-qa', motoboyLoginSessionId: 'login-session-qa', user: { id: 'qa', nome: 'Motoboy QA', email: 'qa@exemplo.com' } });
         }

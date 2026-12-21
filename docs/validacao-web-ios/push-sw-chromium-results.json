@@ -1,0 +1,65 @@
+{
+  "engine": "chromium",
+  "date": "2026-12-21T15:12:54.178Z",
+  "install": {
+    "supported": true,
+    "state": "activated",
+    "scope": "http://127.0.0.1:64748/",
+    "pushManager": true
+  },
+  "scenarios": [
+    {
+      "name": "oferta valendo mostra o pedido",
+      "ok": true
+    },
+    {
+      "name": "oferta vencida mostra só o aviso neutro sem dados",
+      "ok": true
+    },
+    {
+      "name": "oferta de outra sessão mostra só o aviso neutro sem dados",
+      "ok": true
+    },
+    {
+      "name": "oferta sem prazo legível mostra só o aviso neutro sem dados",
+      "ok": true
+    },
+    {
+      "name": "chat de outra sessão mostra só o aviso neutro sem dados",
+      "ok": true
+    },
+    {
+      "name": "chat incompleto mostra só o aviso neutro sem dados",
+      "ok": true
+    },
+    {
+      "name": "JSON ilegível mostra só o aviso neutro",
+      "ok": true
+    },
+    {
+      "name": "oferta depois de sair mostra só o aviso neutro",
+      "ok": true
+    },
+    {
+      "name": "garçom de outra pessoa mostra só o aviso neutro",
+      "ok": true
+    },
+    {
+      "name": "chat fechado mostra aviso da conversa sem texto",
+      "ok": true
+    },
+    {
+      "name": "chat em foco: silencioso e app chamado para fechar",
+      "ok": true
+    },
+    {
+      "name": "toque no chat a frio só abre o início com o aviso",
+      "ok": true
+    },
+    {
+      "name": "toque em chat de outra sessão não abre nada",
+      "ok": true
+    }
+  ],
+  "errors": []
+}

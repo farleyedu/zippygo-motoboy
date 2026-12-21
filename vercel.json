@@ -1,6 +1,9 @@
 {
   "framework": null,
-  "buildCommand": "npx expo export --platform web",
+  "buildCommand": "node scripts/web-build.cjs",
   "outputDirectory": "dist",
-  "cleanUrls": true
+  "cleanUrls": true,
+  "headers": [
+    { "source": "/version.json", "headers": [{ "key": "Cache-Control", "value": "no-store, max-age=0" }] }
+  ]
 }

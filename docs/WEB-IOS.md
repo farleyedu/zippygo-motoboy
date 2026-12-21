@@ -1,5 +1,21 @@
 # ZippyGo web no iPhone — primeira versão
 
+## Push web: todo aviso aparece, e chat com o app fechado — 21/12/2026
+
+- **Todo push mostra uma notificação** (`public/offer-push-sw.js`). Oferta vencida, incompleta ou de outra sessão, dados ilegíveis, chat de outra sessão e aviso do garçom de outra pessoa viram um **aviso neutro** ("ZippyGo · Abra o app para ver as novidades"), sem som e sem nenhum dado, sempre com a mesma tag. O app o fecha ao ficar visível (`services/webPushNotices.ts`). Motivo: com `userVisibleOnly`, o WebKit cancela a inscrição de quem não mostra notificação; o Chrome põe uma genérica.
+- **Chat com o app fechado:** mesma inscrição e mesma chave VAPID. Uma notificação por conversa, sem o texto da mensagem; ao tocar, `/conversas` só abre depois que a sessão restaurada confirma ser a mesma do aviso. Com o app em foco, o aviso sai sem som e o app o fecha.
+- **Som de oferta com o app aberto:** não existe no web e não foi implementado (bloqueio de áudio dos navegadores). Ver o documento.
+- Detalhes, contrato e testes: [PUSH-WEB-AVISOS.md](PUSH-WEB-AVISOS.md). **Publicar o web antes da API** desta mudança ([PUSH-WEB-CHAT.md](../../motoboyBackEnd/docs/PUSH-WEB-CHAT.md)).
+- Testado só em sandbox Node e no Chrome (Playwright). WebKit não instalado nesta máquina; nada testado em iPhone ou Android reais.
+
+## Quatro melhorias do web (PWA) — 18/12/2026
+
+- **Tela acesa no turno:** `services/webKeepAwake.ts` usa a Screen Wake Lock API. Liga com turno online, página visível e a opção ligada; pede de novo ao voltar à página (`visibilitychange`); solta ao encerrar ou ficar offline. Sem suporte ou com erro, só registra no console. Ligado por `src/ui/KeepAwake.tsx` (raiz do app). Opção "Manter a tela acesa durante o turno" em Configurações, só no web, ligada por padrão (`keepAwake` em `src/ui/theme.tsx`).
+- **Vibração:** `services/webVibrate.ts` (`vibrateWeb`) chama `navigator.vibrate` e não faz nada sem suporte (iPhone). Usada em `CompletionKit` (deslizar para confirmar) e `VoiceComposer` (chat), respeitando a preferência de vibração.
+- **Instalar no Android:** `public/manifest.json` agora tem ícones 192, 512 e `maskable` (gerados de `icon.png`). `services/webInstallPrompt.ts` guarda o `beforeinstallprompt`; `OperationalStatus` mostra "Instalar o app" no lugar da dica, só no navegador comum e com o evento. O iPhone mantém a dica de Compartilhar → Adicionar à Tela de Início.
+- **Versão nova:** `scripts/web-build.cjs` (agora usado no `vercel.json`) roda o export, embute o id em `EXPO_PUBLIC_BUILD_ID` e grava `dist/version.json`. O app consulta `/version.json` (sem cache) ao voltar à página e a cada 10 min, e mostra a faixa "Tem uma versão nova. Toque para atualizar". Nunca recarrega sozinho e espera se a conclusão estiver em `sending`. Sem id (build local), não avisa. `npx expo export --platform web` puro continua funcionando.
+- Testes: `services/__tests__/webKeepAwake.test.ts` e `webExtras.test.ts`. Nada disso foi testado em aparelho real; sem deploy.
+
 ## Disponibilidade, ofertas e escolha de navegação — 11/10/2026
 
 Revisão adicional do recebimento prioritário e build `preview`: [OFERTAS-PRIORITARIAS.md](OFERTAS-PRIORITARIAS.md). Agora são 63 testes Node; os 36 cenários por navegador foram repetidos com prazo fixo no servidor de teste, comprovando que ocultar/reabrir não o renova. GPS revogado conserva recebimento/aceite/recusa de ofertas e a renovação do turno, sem liberar as demais ações de movimentação. Avisos conhecidos respondidos/vencidos são retirados do painel do sistema; reenvio web da mesma oferta não repete o alerta. O handler nativo responde sem aguardar armazenamento e confirma a apresentação no callback do sistema.

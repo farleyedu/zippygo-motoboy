@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Platform, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Bell, Map, Moon, ShieldCheck, Waves, HelpCircle, Vibrate, X } from 'lucide-react-native';
+import { Bell, Map, Moon, ShieldCheck, Waves, HelpCircle, Vibrate, Smartphone, X } from 'lucide-react-native';
 import { AccountScreen, MenuRow } from '../../src/ui/AccountKit';
 import { Button, Feedback, Header, SectionTitle, Surface, type } from '../../src/ui/Kit';
 import { LogoutAction } from '../../src/ui/LogoutAction';
@@ -31,7 +31,8 @@ export default function SettingsScreen() {
       <MenuRow icon={Moon} title="Tema noturno" subtitle="Mapa e superfícies adaptados à noite." right={<Switch accessibilityLabel="Tema noturno" value={theme.dark} onValueChange={v => void set('dark', v)} trackColor={{ false: colors.line, true: '#629afb' }} />} />
       <MenuRow icon={Waves} title="Reduzir movimento" subtitle="Menos efeitos e animação decorativa." right={<Switch accessibilityLabel="Reduzir movimento" value={theme.reducedMotion} onValueChange={v => void set('reducedMotion', v)} trackColor={{ false: colors.line, true: '#629afb' }} />} />
       <MenuRow icon={Bell} title="Som dos avisos" subtitle="Respeita o volume e os canais do aparelho." right={<Switch accessibilityLabel="Som dos avisos" value={theme.sound} onValueChange={v => void set('sound', v)} />} />
-      <MenuRow icon={Vibrate} title="Vibrar ao receber rota" subtitle="Um aviso curto quando chega uma oferta." last right={<Switch accessibilityLabel="Vibrar ao receber rota" value={theme.vibration} onValueChange={v => void set('vibration', v)} />} />
+      <MenuRow icon={Vibrate} title="Vibrar ao receber rota" subtitle="Um aviso curto quando chega uma oferta." last={Platform.OS !== 'web'} right={<Switch accessibilityLabel="Vibrar ao receber rota" value={theme.vibration} onValueChange={v => void set('vibration', v)} />} />
+      {Platform.OS === 'web' && <MenuRow icon={Smartphone} title="Manter a tela acesa durante o turno" subtitle="Evita que o GPS pare quando a tela apaga. Gasta mais bateria." last right={<Switch accessibilityLabel="Manter a tela acesa durante o turno" value={theme.keepAwake} onValueChange={v => void set('keepAwake', v)} />} />}
     </Surface>
     {!!error && <Feedback title="Confira suas preferências" message={error} />}
     <SectionTitle>No caminho</SectionTitle>

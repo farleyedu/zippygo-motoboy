@@ -26,6 +26,13 @@ import { priorityNotice } from './noticeRules';
 import { registerChatPush } from './push';
 import * as Notifications from 'expo-notifications';
 import { isAppForeground, useAppForeground } from '../hooks/useAppForeground';
+import {
+  ChatPushNotice,
+  chatNoticeRoute,
+  consumeChatNoticeParam,
+  readChatPushNotice,
+  watchWebPushNotices,
+} from '../../services/webPushNotices';
 
 export function ChatNotices() {
   const [ready, setReady] = useState(Platform.OS !== 'web');
@@ -54,6 +61,42 @@ function MountedChatNotices() {
     mention = useAudioPlayer(require('../../assets/sounds/chat_mention.wav'));
   const latest = useRef({ theme });
   latest.current = { theme };
+  // Web: aviso de chat tocado (app aberto ou abertura a frio). Só abre a conversa
+  // quando a sessão restaurada é a mesma do aviso; outra sessão descarta o aviso.
+  const [webChatNotice, setWebChatNotice] = useState<ChatPushNotice | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const cold = consumeChatNoticeParam();
+    if (cold) setWebChatNotice(cold);
+    const stop = watchWebPushNotices();
+    if (!('serviceWorker' in navigator)) return stop;
+    const receive = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown } | null;
+      const chat = data?.type === 'chat-notification' ? readChatPushNotice(data) : null;
+      if (chat) setWebChatNotice(chat);
+    };
+    navigator.serviceWorker.addEventListener('message', receive);
+    return () => {
+      stop();
+      navigator.serviceWorker.removeEventListener('message', receive);
+    };
+  }, []);
+  useEffect(() => {
+    if (!webChatNotice) return;
+    const sessionId = turn.session?.sessionId;
+    // O estado inicial é "offline" antes da restauração: só descarta com turno
+    // encerrado pelo servidor ou com outra sessão confirmada.
+    if (
+      turn.phase === 'expired' ||
+      (sessionId && sessionId !== webChatNotice.recipientSessionId)
+    ) {
+      setWebChatNotice(null);
+      return;
+    }
+    if (sessionId !== webChatNotice.recipientSessionId || !turn.queue?.motoboyId) return;
+    setWebChatNotice(null);
+    router.push(chatNoticeRoute(webChatNotice, turn.queue.motoboyId));
+  }, [webChatNotice, turn.session?.sessionId, turn.phase, turn.queue?.motoboyId, router]);
   useEffect(() => {
     if (!owner || !turn.session) return;
     let alive = true;

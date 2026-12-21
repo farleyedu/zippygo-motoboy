@@ -27,10 +27,24 @@ export default function FinishScreen() {
   const saving = useRef(false);
   useFocusEffect(useCallback(() => {
     if (!pedido || !turn.session || !turn.queue?.estabelecimentoId || turn.busy || completion.loading || !canConcludeOperationalOrder(turn.queue, pedido)) return;
-    if (completion.draft?.phase === 'completed' && completion.draft.context.pedidoId === pedido) { router.replace(operationalDestination(turn.store.getSnapshot().queue, Platform.OS)); return; }
+    if (completion.draft?.phase === 'completed' && completion.draft.context.pedidoId === pedido) {
+      // A fila ainda aponta para o pedido já concluído aqui: o destino seria esta mesma tela, em laço. Confere no servidor;
+      // se a entrega continua aberta (a loja reabriu), começa outra conferência.
+      let alive = true;
+      void turn.store.refreshQueue().catch(() => {}).then(() => {
+        if (!alive) return;
+        const queue = turn.store.getSnapshot().queue;
+        if (canConcludeOperationalOrder(queue, pedido)) void completion.prepare(pedido);
+        else router.replace(operationalDestination(queue, Platform.OS));
+      });
+      return () => { alive = false; };
+    }
     if (!['pending', 'sending'].includes(completion.draft?.phase || '')) void completion.prepare(pedido);
   }, [pedido, turn.session?.sessionId, turn.queue?.estabelecimentoId, turn.queue?.version, turn.busy, completion.loading]));
-  const d = completion.draft, c = d?.context, matching = c?.pedidoId === pedido;
+  const d = completion.draft, c = d?.context;
+  // Recibo antigo do mesmo pedido, ainda aberto na fila: espera a nova conferência em vez de mostrar a anterior.
+  const outdated = d?.phase === 'completed' && !savingItems && (!turn.queue || canConcludeOperationalOrder(turn.queue, pedido));
+  const matching = c?.pedidoId === pedido && !outdated;
   useEffect(() => { setPaymentEditing(false); setShowPayment(panel === 'payment' || panel === 'split' || !!d?.request.payments.length); setShowProof(panel === 'proof'); }, [d?.request.operationId, panel]);
   const orders = matching && c?.checklist ? [{ id: pedido, nomeCliente: c.nomeCliente, checklist: c.checklist,origin:c.origin,identidadeExterna:c.identidadeExterna }] : [];
   const checks = useOrderChecklists(orders, 'delivery');

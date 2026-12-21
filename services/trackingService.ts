@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import { AppState } from 'react-native';
 import { stopBackgroundLocation } from './backgroundLocationLifecycle';
 import { browserNativeTest } from './browserNativeTest';
 import { hasLocationDisclosureConsent } from './locationDisclosureConsent';
@@ -12,16 +13,54 @@ const TRACKING_MODE_KEY = 'trackingMode';
 const MAX_QUEUE_SIZE = 100;
 const MAX_FLUSH_SAMPLES = 20;
 const FLUSH_BUDGET_MS = 8000;
+// Um envio ou renovação que passa disso é tratado como travado (rede congelada pelo
+// sistema com a tela apagada): o próximo disparo da tarefa assume em vez de esperar.
+const STUCK_AFTER_MS = 45000;
+const LOG_KEY = 'tracking.backgroundLog.v1';
 type TrackingScope = { id: string; token: string; queueKey: string; sequenceKey: string; sentKey: string; heartbeatKey: string; heartbeatInterval: number; nextSequence: number };
 type LocationPoint = Omit<OperationalLocationPayload, 'sampleId' | 'sequence'>;
 let trackingWork: Promise<unknown> = Promise.resolve();
-let presenceWork: { id: string; promise: Promise<boolean> } | null = null;
+let presenceWork: { id: string; startedAt: number; promise: Promise<boolean> } | null = null;
+let flushing: { id: string; startedAt: number } | null = null;
 const retries = new Map<string, { failures: number; after: number }>();
 const closingScopes = new Set<string>();
 function serialize<T>(work: () => Promise<T>): Promise<T> {
   const next = trackingWork.then(work, work);
   trackingWork = next.catch(() => undefined);
   return next;
+}
+
+// Registro discreto do envio em segundo plano: só contagens, horários e o motivo da
+// última falha. Nunca guarda posição, token nem dados da entrega.
+export type BackgroundSendLog = {
+  callbacks: number; callbacksInBackground: number; lastCallbackAt: string | null;
+  attempts: number; lastAttemptAt: string | null;
+  sendOk: number; lastOkAt: string | null;
+  sendFail: number; lastFailAt: string | null; lastError: string | null;
+  stuckTakeovers: number;
+};
+const emptyLog: BackgroundSendLog = { callbacks: 0, callbacksInBackground: 0, lastCallbackAt: null, attempts: 0, lastAttemptAt: null, sendOk: 0, lastOkAt: null, sendFail: 0, lastFailAt: null, lastError: null, stuckTakeovers: 0 };
+let logWork: Promise<unknown> = Promise.resolve();
+export async function readBackgroundSendLog(): Promise<BackgroundSendLog> {
+  try {
+    const raw = await AsyncStorage.getItem(LOG_KEY);
+    return { ...emptyLog, ...(raw ? JSON.parse(raw) as Partial<BackgroundSendLog> : {}) };
+  } catch { return { ...emptyLog }; }
+}
+function updateLog(change: (log: BackgroundSendLog) => void): void {
+  // Fora do mutex do GPS e sem nunca falhar: o registro não pode atrapalhar o envio.
+  logWork = logWork.then(async () => {
+    const log = await readBackgroundSendLog();
+    change(log);
+    await AsyncStorage.setItem(LOG_KEY, JSON.stringify(log));
+  }).catch(() => undefined);
+}
+function failureReason(error: unknown): string {
+  const failure = error as { code?: string; status?: number; message?: string } | null;
+  return String(failure?.code ?? (failure?.status ? `HTTP ${failure.status}` : failure?.message) ?? 'erro').slice(0, 80);
+}
+export function clearBackgroundSendLog(): Promise<void> {
+  return AsyncStorage.removeItem(LOG_KEY).catch(() => undefined);
 }
 async function scope(): Promise<TrackingScope | null> {
   if (!(await hasLocationDisclosureConsent())) return null;
@@ -59,7 +98,10 @@ export async function clearCurrentTrackingData(): Promise<void> {
 export async function maintainOperationalPresence(): Promise<boolean> {
   const context = await scope();
   if (!context) return false;
-  if (presenceWork?.id === context.id) return presenceWork.promise;
+  if (presenceWork?.id === context.id) {
+    if (Date.now() - presenceWork.startedAt < STUCK_AFTER_MS) return presenceWork.promise;
+    updateLog(log => { log.stuckTakeovers++; });
+  }
   // A presença não entra no mutex do GPS: um reenvio lento não pode expirar o turno.
   const pending = (async () => {
     if (!(await stillCurrent(context))) return false;
@@ -92,7 +134,7 @@ export async function maintainOperationalPresence(): Promise<boolean> {
       return true;
     }
   })();
-  presenceWork = { id: context.id, promise: pending };
+  presenceWork = { id: context.id, startedAt: Date.now(), promise: pending };
   const release = () => { if (presenceWork?.promise === pending) presenceWork = null; };
   void pending.then(release, release);
   return pending;
@@ -127,34 +169,53 @@ export async function sendLocation(
   if (browserNativeTest) return;
   const context = await scope();
   if (!context || options.expectedScopeId && options.expectedScopeId !== context.id) return;
-  return serialize(async () => {
+  updateLog(log => {
+    const background = AppState?.currentState !== 'active';
+    log.callbacks++; if (background) log.callbacksInBackground++;
+    log.lastCallbackAt = new Date().toISOString();
+  });
+  // Só gravar na fila usa o mutex. A espera pela rede fica fora dele: um envio que não
+  // termina não pode mais segurar as próximas posições (antes, todas ficavam na fila).
+  await serialize(async () => {
     if (!(await stillCurrent(context))) return;
     const trackingMode = mode ?? (await getTrackingMode());
     const point = locationPoint(location, trackingMode);
     if (options.force || await shouldSend(point, context)) {
       await enqueueLocation({ ...point, sampleId: createIdentifier(), sequence: await nextSequence(context) }, context);
     }
-    if (Date.now() < (retries.get(context.id)?.after ?? 0)) return;
-    try {
-      await flushQueue(context);
-    } catch { /* A fila já foi persistida, inclusive a amostra que falhou. */ }
   });
+  if (Date.now() < (retries.get(context.id)?.after ?? 0)) return;
+  try {
+    await flushOnce(context);
+  } catch { /* A fila já foi persistida, inclusive a amostra que falhou. */ }
 }
 
 export async function flushLocationQueue(): Promise<void> {
   if (browserNativeTest) return;
   const context = await scope();
-  if (context) await serialize(() => flushQueue(context));
+  if (context) await flushOnce(context);
+}
+
+// Um envio por vez. Se o anterior passou de STUCK_AFTER_MS, ele é dado como travado e
+// este assume; o antigo, se um dia terminar, confere a fila de novo antes de gravar.
+async function flushOnce(context: TrackingScope): Promise<void> {
+  if (flushing?.id === context.id) {
+    if (Date.now() - flushing.startedAt < STUCK_AFTER_MS) return;
+    updateLog(log => { log.stuckTakeovers++; });
+  }
+  const mine = { id: context.id, startedAt: Date.now() };
+  flushing = mine;
+  try { await flushQueue(context); } finally { if (flushing === mine) flushing = null; }
 }
 
 async function flushQueue(context: TrackingScope): Promise<void> {
-  let queued = await readQueue(context);
-  if (queued.length === 0) return;
   const started = Date.now();
-  while (queued.length && Date.now() - started < FLUSH_BUDGET_MS) {
+  while (Date.now() - started < FLUSH_BUDGET_MS) {
     if (!(await stillCurrent(context))) return;
+    const samples = (await serialize(() => readQueue(context))).slice(0, MAX_FLUSH_SAMPLES);
+    if (!samples.length) return;
     try {
-      const samples = queued.slice(0, MAX_FLUSH_SAMPLES);
+      updateLog(log => { log.attempts++; log.lastAttemptAt = new Date().toISOString(); });
       const acknowledgments = await sendOperationalLocations(samples, context.token);
       if (!(await stillCurrent(context))) return;
       const confirmed = new Set<string>();
@@ -170,19 +231,30 @@ async function flushQueue(context: TrackingScope): Promise<void> {
         }
       }
       if (!confirmed.size) throw new Error('Localizações ainda sem confirmação.');
-      if (latest) await setSecureItem(context.sentKey, JSON.stringify(latest));
-      queued = queued.filter(s => !confirmed.has(s.sampleId));
-      await AsyncStorage.setItem(context.queueKey, JSON.stringify(queued));
+      await serialize(async () => {
+        if (!(await stillCurrent(context))) return;
+        if (latest && latest.sequence > lastSentSequence(await getSecureItem(context.sentKey))) await setSecureItem(context.sentKey, JSON.stringify(latest));
+        // Reler: posições novas podem ter entrado na fila enquanto a rede respondia.
+        const remaining = (await readQueue(context)).filter(s => !confirmed.has(s.sampleId));
+        await AsyncStorage.setItem(context.queueKey, JSON.stringify(remaining));
+      });
       retries.delete(context.id);
+      updateLog(log => { log.sendOk++; log.lastOkAt = new Date().toISOString(); });
       if (acknowledgments.length < samples.length) break;
-    } catch {
+    } catch (error) {
       // ACK perdido pode ser reenviado: UUID e sequence continuam os mesmos.
       const failures = (retries.get(context.id)?.failures ?? 0) + 1;
       if (retries.size >= 64) retries.clear();
       retries.set(context.id, { failures, after: Date.now() + Math.min(60000, 15000 * 2 ** Math.min(failures - 1, 2)) });
+      const reason = failureReason(error);
+      updateLog(log => { log.sendFail++; log.lastFailAt = new Date().toISOString(); log.lastError = reason; });
       throw new Error('Localizações aguardam conexão.');
     }
   }
+}
+
+function lastSentSequence(raw: string | null): number {
+  try { return raw ? Number((JSON.parse(raw) as { sequence?: number }).sequence) || 0 : 0; } catch { return 0; }
 }
 
 function locationPoint(location: Location.LocationObject, trackingMode: TrackingMode): LocationPoint {

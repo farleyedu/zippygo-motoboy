@@ -205,6 +205,62 @@ test('tarefa nativa envia GPS enquanto heartbeat lento permanece em andamento', 
   assert.equal(sent, 1); wait.resolve(true); await callback;
 });
 
+const QUEUE = 'tracking.queue.v3.turno-qa.4', later = ms => new Promise(resolve => setTimeout(resolve, ms));
+test('envio que não termina não segura as próximas posições: ficam na fila e saem depois', async () => {
+  const wait = deferred(), f = trackingFixture({ location: sample => sample.sequence === 1 ? wait.promise : undefined });
+  const hung = f.tracking.sendLocation(location(1), 'active_route', { force: true }); await settle();
+  assert.equal(f.sent.length, 1);
+  // Antes da correção esta chamada ficava presa atrás do envio travado.
+  await f.tracking.sendLocation(location(2), 'active_route', { force: true });
+  await f.tracking.sendLocation(location(3), 'active_route', { force: true });
+  assert.deepEqual(JSON.parse(f.queues.get(QUEUE)).map(x => x.sequence), [1, 2, 3]);
+  wait.resolve(); await hung;
+  assert.deepEqual(JSON.parse(f.queues.get(QUEUE)), []);
+  assert.deepEqual([...new Set(f.sent.map(x => x.payload.sequence))].sort(), [1, 2, 3]);
+});
+test('envio travado por mais de 45 s é substituído pelo próximo disparo; ACK tardio não apaga posição nova', async () => {
+  const wait = deferred(); let hangs = 0; // só a primeira tentativa trava; a seguinte já passa
+  const f = trackingFixture({ location: sample => sample.sequence === 1 && hangs++ === 0 ? wait.promise : undefined });
+  const realNow = Date.now; let skew = 0; Date.now = () => realNow() + skew;
+  try {
+    const hung = f.tracking.sendLocation(location(1), 'active_route', { force: true }); await settle();
+    skew = 60000;
+    await f.tracking.sendLocation(location(2), 'active_route', { force: true });
+    assert.deepEqual(JSON.parse(f.queues.get(QUEUE)), [], 'o novo envio entregou tudo');
+    await f.tracking.sendLocation(location(3), 'active_route', { force: true }); // entra depois da troca
+    wait.resolve(); await hung;
+    assert.deepEqual(JSON.parse(f.queues.get(QUEUE)), []);
+    assert.deepEqual([...new Set(f.sent.map(x => x.payload.sequence))].sort(), [1, 2, 3]);
+    await later(20); assert.ok((await f.tracking.readBackgroundSendLog()).stuckTakeovers >= 1);
+  } finally { Date.now = realNow; }
+});
+test('registro do envio em segundo plano conta sucesso e falha, sem guardar posição', async () => {
+  const f = trackingFixture(); f.fail(true);
+  await f.tracking.sendLocation(location(1), 'active_route', { force: true }); await later(20);
+  let log = await f.tracking.readBackgroundSendLog();
+  assert.equal(log.sendFail, 1); assert.equal(log.sendOk, 0); assert.equal(log.lastError, 'Sem rede'); assert.equal(log.callbacks, 1);
+  f.fail(false); await f.tracking.flushLocationQueue(); await later(20);
+  log = await f.tracking.readBackgroundSendLog();
+  assert.equal(log.sendOk, 1); assert.ok(log.lastOkAt);
+  const raw = [...f.queues.entries()].find(([k]) => k.includes('backgroundLog'))[1];
+  assert.ok(!/-23\.|-46\.|latitude|longitude|token/i.test(raw));
+});
+test('tarefa nativa devolve o controle ao Android no prazo mesmo com a rede travada', async () => {
+  const { mock } = require('node:test'); let task;
+  load('components/locationTask.ts', {
+    '../services/locationDisclosureConsent': { hasLocationDisclosureConsent: async () => true },
+    '../services/backgroundLocationLifecycle': { stopBackgroundLocation: async () => {} },
+    'expo-task-manager': { defineTask: (_name, handler) => { task = handler; } },
+    '../services/trackingService': { getTrackingMode: async () => 'active_route', maintainOperationalPresence: () => new Promise(() => {}), sendLocation: () => new Promise(() => {}) },
+  });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let done = false; const callback = task({ data: { locations: [location(1)] } }).then(() => { done = true; });
+    await settle(); assert.equal(done, false);
+    mock.timers.tick(25000); await callback; assert.equal(done, true);
+  } finally { mock.timers.reset(); }
+});
+
 test('SDK SignalR real conecta, recebe mudança e reconcilia após reconexão', async () => {
   const http = require('node:http'), { WebSocketServer } = require(require.resolve('ws', { paths: [require('node:path').resolve(__dirname, '../../../node_modules')] }));
   const server = http.createServer(), sockets = new Set();

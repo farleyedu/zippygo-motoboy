@@ -42,9 +42,9 @@ const order = id => ({ id, nomeCliente: 'Cliente ' + id, total: 30, pago: true, 
     items: [{ key: 'p' + id, name: 'Pizza', quantity: 2, extra: false },
       { key: 'a' + id, name: 'Refrigerante', quantity: 4, parentName: 'Pizza', extra: attention }] } });
 const queue = () => ({ motoboyId: 1, estabelecimentoId: shop.id, version: queueVersion,
-  current: returned || pendingOnly ? null : { pedidoId: 23, position: 1, status: mode === 'pickup' ? 'assigned' : 'arrived',
+  current: returned || pendingOnly ? null : { pedidoId: 23, position: 1, status: mode === 'delivery' ? 'arrived' : 'assigned',
     pickedUpAtUtc: order(23).pickedUpAtUtc, arrivedAtUtc: mode === 'delivery' && !routeStudy ? new Date().toISOString() : null, pedido: order(23) },
-  next: [...(pendingOnly ? [{ pedidoId: 23, position: 1, status: 'assigned', pedido: order(23) }] : []), ...(mode === 'pickup' || routeStudy ? [{ pedidoId: 24, position: 2, status: 'assigned', pedido: order(24) }] : []), ...(offerAccepted ? [{ pedidoId: 31, position: 3, status: 'assigned', pedido: order(31) }] : [])],
+  next: [...(pendingOnly ? [{ pedidoId: 23, position: 1, status: 'assigned', pedido: order(23) }] : []), ...(mode !== 'delivery' || routeStudy ? [{ pedidoId: 24, position: 2, status: 'assigned', pedido: order(24) }] : []), ...(offerAccepted ? [{ pedidoId: 31, position: 3, status: 'assigned', pedido: order(31) }] : [])],
   offer: offered ? { offerId, expiresAtUtc: offerExpiresAtUtc, stops: offerIds.map((id, index) => ({ pedidoId: id, position: 3 + index, status: 'offered', pedido: order(id), earnings: { mode: 'delivery', rate: 8, amount: id === 31 ? 8 : 12 } })) } : null,
   routeState: returned ? 'returning' : 'delivering' });
 const server = http.createServer((req, res) => {
@@ -135,7 +135,7 @@ async function fresh(context, url) {
     if (p.endsWith('/offer/reject')) { offered = false; queueVersion++; return ok(queue()); }
     if (p.endsWith('/pickup')) {
       if (rejectPickupOnce) { rejectPickupOnce = false; attention = true; return route.fulfill({ status: 422, json: { success: false, code: 'CHECKLIST_CHANGED', error: 'Os itens destacados mudaram. Atualize a conferência.' } }); }
-      mode = 'delivery'; return ok(queue());
+      mode = 'route'; return ok(queue()); // Sair da loja não marca chegada no cliente.
     }
     if (p.endsWith('/completion/23')) return ok({ pedidoId: 23, version: 3, nomeCliente: 'Cliente 23', total: 30,
       requiresCode: requirements, requiresPayment: requirements, requiresProof: requirements && proofRequired, checklist: order(23).checklist });
@@ -163,7 +163,7 @@ let base;
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); base = `http://127.0.0.1:${server.address().port}`;
   browser = await (engine === 'webkit' ? webkit.launch({ headless: true }) : chromium.launch({ headless: true, executablePath: process.env.QA_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe' }));
-  for (const dark of [false, true]) {
+  for (const dark of process.env.QA_THEME ? [process.env.QA_THEME === 'dark'] : [false, true]) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ['geolocation'], geolocation: { latitude: -18.92, longitude: -48.24 }, reducedMotion: 'reduce' });
     await context.addInitScript(({ shop, user, session, dark }) => {
       const fetch = window.fetch.bind(window);
@@ -461,7 +461,7 @@ let base;
     await page.getByRole('heading', { name: 'Nova rota', exact: true }).waitFor();
     await page.getByText('2 paradas', { exact: true }).waitFor();
     await page.getByRole('button', { name: /Aceitar 2 pedidos.*20/ }).waitFor();
-    await page.waitForFunction(() => document.querySelectorAll('.leaflet-container')[1]?.querySelectorAll('.leaflet-marker-icon').length === 4);
+    await page.waitForFunction(() => document.querySelectorAll('.leaflet-container')[1]?.querySelectorAll('.leaflet-marker-icon').length === 5);
     await page.getByText('#31 · Cliente 31', { exact: true }).waitFor();
     await page.getByText('#32 · Cliente 32', { exact: true }).waitFor();
     await capture('oferta-completa-' + (dark ? 'dark' : 'light'));

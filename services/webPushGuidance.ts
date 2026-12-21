@@ -33,8 +33,8 @@ export function pushGuidance(input: {
     return {
       status: 'unsupported', label: 'Indisponíveis', canRequest: false,
       message: input.ios
-        ? 'Este iOS não oferece notificações para apps da Tela de Início. Atualize o iOS ou mantenha o ZippyGo aberto para ver novos pedidos.'
-        : 'Este navegador não oferece avisos com a página fechada. Mantenha o ZippyGo aberto para ver novos pedidos; não esperamos alerta com ele fechado.',
+        ? 'Este iOS não oferece notificações para apps da Tela de Início. Atualize o iOS ou mantenha o ZippyGo aberto para ver novos pedidos e mensagens.'
+        : 'Este navegador não oferece avisos com a página fechada. Mantenha o ZippyGo aberto para ver novos pedidos e mensagens; não esperamos alerta com ele fechado.',
     };
   }
   if (input.permission === 'granted') {
@@ -43,18 +43,18 @@ export function pushGuidance(input: {
       ? 'A entrega depende do iPhone; abra o ZippyGo pelo ícone da Tela de Início e confira a fila ao voltar.'
       : 'A entrega depende do navegador e do sistema; com o app fechado ela pode atrasar ou não acontecer.';
     if (!input.hasSession) return { status: 'permitted', label: 'Permitidas', canRequest: false,
-      message: 'O navegador permite avisos. O registro para receber ofertas é feito quando o turno começar.' };
+      message: 'O navegador permite avisos. O registro para receber pedidos e mensagens é feito quando o turno começar.' };
     switch (input.registration) {
       case 'registered': return { status: 'active', label: 'Registradas', canRequest: false,
-        message: `Avisos de novas ofertas registrados para este turno neste aparelho. ${delivery}` };
+        message: `Avisos de novos pedidos e de mensagens da loja registrados para este turno neste aparelho. ${delivery}` };
       case 'registering': return { status: 'registering', label: 'Registrando', canRequest: false,
-        message: 'Permissão concedida. Registrando este aparelho no servidor para receber ofertas.' };
+        message: 'Permissão concedida. Registrando este aparelho no servidor para receber pedidos e mensagens.' };
       case 'not-configured': return { status: 'unsupported', label: 'Indisponíveis', canRequest: false,
-        message: 'O envio de avisos pelo servidor ainda não foi habilitado. Mantenha o ZippyGo aberto para ver novas ofertas.' };
+        message: 'O envio de avisos pelo servidor ainda não foi habilitado. Mantenha o ZippyGo aberto para ver novos pedidos e mensagens.' };
       case 'failed': return { status: 'unregistered', label: 'Sem registro', canRequest: true,
         message: 'O navegador permite avisos, mas o registro no servidor falhou. Tente registrar de novo; até lá, mantenha o ZippyGo aberto.' };
       default: return { status: 'unregistered', label: 'Sem registro', canRequest: true,
-        message: 'O navegador permite avisos, mas este turno ainda não está registrado para recebê-los. Registre para ser avisado de novas ofertas.' };
+        message: 'O navegador permite avisos, mas este turno ainda não está registrado para recebê-los. Registre para ser avisado de novos pedidos e mensagens.' };
     }
   }
   if (input.permission === 'denied') return {
@@ -63,6 +63,6 @@ export function pushGuidance(input: {
   };
   return {
     status: 'can-enable', label: 'Desativadas', canRequest: true,
-    message: 'Ative as notificações para ser avisado de novos pedidos mesmo com outra aba ou o app em segundo plano.',
+    message: 'Ative as notificações para ser avisado de novos pedidos e mensagens da loja com outra aba ou o app em segundo plano. A entrega depende do navegador e do sistema.',
   };
 }

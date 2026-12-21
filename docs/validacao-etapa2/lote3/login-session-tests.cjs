@@ -22,6 +22,10 @@ const results = [], errors = [];
         const req = route.request(), url = new URL(req.url());
         if (!url.pathname.startsWith('/api/')) return url.origin === base || ['data:', 'blob:'].includes(url.protocol) ? route.continue() : route.abort();
         const ok = data => route.fulfill({ json: { success: true, data } });
+        // O login neutro da equipe vem antes e descobre as funções; a sessão do motoboy só abre no segundo login.
+        if (url.pathname.endsWith('/me/funcoes')) return ok([{ estabelecimentoId: shop.id, nome: shop.nome, funcoes: ['motoboy'] }]);
+        if (url.pathname.endsWith('/auth/login') && req.postDataJSON().clientApp === 'equipe')
+          return ok({ accessToken: 'equipe-qa', refreshToken: 'equipe-refresh-qa', user: { id: 'qa', nome: 'Motoboy QA', email: 'qa@exemplo.com' } });
         if (url.pathname.endsWith('/auth/login')) {
           const body = req.postDataJSON(); logins.push(body);
           assert.equal(body.clientApp, 'motoboy'); assert.match(body.clientInstanceId, /^[\da-f-]{36}$/i);
@@ -47,10 +51,11 @@ const results = [], errors = [];
       await page.screenshot({ path: path.join(output, `aviso-${dark ? 'escuro' : 'claro'}.png`) });
       await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
       assert.equal(logins.length, 1); assert.equal(await page.evaluate(() => localStorage.getItem('authToken')), null);
+      await page.getByText('Já existe uma sessão ativa.', { exact: true }).waitFor({ state: 'hidden' });
       results.push({ theme: dark ? 'escuro' : 'claro', scenario: 'aviso e cancelamento preservam o outro aparelho', passed: true });
       await page.getByRole('button', { name: 'Entrar', exact: true }).click();
       await page.getByText('Já existe uma sessão ativa.', { exact: true }).waitFor();
-      expected = sessionB;
+      assert.equal(logins.length, 2); expected = sessionB;
       await page.getByRole('button', { name: 'Continuar', exact: true }).click();
       await page.getByText('A sessão ativa mudou. Confira o aviso e confirme novamente.').last().waitFor();
       assert.equal(logins.at(-1).expectedSessionId, sessionA);
@@ -60,7 +65,7 @@ const results = [], errors = [];
       assert.equal(await page.evaluate(() => localStorage.getItem('authToken')), null);
       fail = false;
       await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-      await page.waitForURL('**/permissoes');
+      await page.waitForURL(base + '/'); // Na Web o turno não exige permissões: abre direto o início.
       assert.equal(logins.at(-1).expectedSessionId, sessionB);
       assert.equal(new Set(logins.map(login => login.clientInstanceId)).size, 1);
       assert.equal(await page.evaluate(() => localStorage.getItem('zippygo.loginSessionId')), 'nova-sessao-qa');

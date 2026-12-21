@@ -10,6 +10,8 @@ import { ensureChatNotificationPermission, registerChatPush } from '../chat/push
 import { registrationFor, subscribeWebPushRegistration, webPushGuidanceNow, webPushRegistration } from '../../services/webOfferPush';
 import { executionMode } from '../../services/executionMode';
 import { pushGuidance, type PushGuidance } from '../../services/webPushGuidance';
+import { hasInstallPrompt, promptInstall, subscribeInstallPrompt } from '../../services/webInstallPrompt';
+import { isIosWeb } from '../../services/executionMode';
 
 type Tone = 'accent' | 'warning' | 'danger';
 type Row = { key: string; icon: typeof Check; label: string; pill: string; tone: Tone; message?: string; action?: { label: string; run: () => void; loading?: boolean } };
@@ -25,6 +27,7 @@ export function OperationalStatus() {
   const reconnecting = turn.phase === 'reconnecting' || !connected;
   // Re-renderiza quando a inscrição no servidor muda (registro automático, troca de sessão, encerramento).
   useSyncExternalStore(subscribeWebPushRegistration, webPushRegistration, webPushRegistration);
+  const canInstall = useSyncExternalStore(subscribeInstallPrompt, hasInstallPrompt, () => false);
   const pushContext = { sessionId: turn.session?.sessionId, establishmentId: turn.queue?.estabelecimentoId ?? null };
   const push: PushGuidance = web ? webPushGuidanceNow(pushContext)
     : pushGuidance({ mode: 'native', ios: false, supported: true, permission: turn.permissions?.notifications.granted ? 'granted' : 'denied' });
@@ -73,6 +76,8 @@ export function OperationalStatus() {
       </View>;
     })}
     {!!failure && <Text accessibilityLiveRegion="polite" style={[type.small, { color: colors.danger }]}>{failure}</Text>}
-    {web && executionMode() === 'web-browser' && <Text style={[type.small, { color: colors.muted }]}>Dica: adicione o ZippyGo à Tela de Início para abrir como aplicativo e receber avisos de forma mais confiável.</Text>}
+    {web && executionMode() === 'web-browser' && (canInstall && !isIosWeb()
+      ? <Button secondary onPress={() => void promptInstall()}>Instalar o app</Button>
+      : <Text style={[type.small, { color: colors.muted }]}>Dica: adicione o ZippyGo à Tela de Início para abrir como aplicativo e receber avisos de forma mais confiável.</Text>)}
   </Surface>;
 }

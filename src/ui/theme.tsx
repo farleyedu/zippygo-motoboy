@@ -15,11 +15,11 @@ export const layout = {
   contentWidth: 480,
   motion: { entrance: 320, press: 140 },
 } as const;
-export type Preferences = { dark: boolean; reducedMotion: boolean; sound: boolean; vibration: boolean; navigationApp: 'Google Maps' | 'Waze' };
+export type Preferences = { dark: boolean; reducedMotion: boolean; sound: boolean; vibration: boolean; keepAwake: boolean; navigationApp: 'Google Maps' | 'Waze' };
 type ThemeContextValue = Preferences & { colors: ThemeColors; setPreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => Promise<void> };
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 const key = 'zippygo.design.preferences.v1';
-const defaults: Preferences = { dark: false, reducedMotion: false, sound: true, vibration: true, navigationApp: 'Google Maps' };
+const defaults: Preferences = { dark: false, reducedMotion: false, sound: true, vibration: true, keepAwake: true, navigationApp: 'Google Maps' };
 
 export function ZippyThemeProvider({ children }: { children: React.ReactNode }) {
   const [preferences, setPreferences] = useState(defaults);

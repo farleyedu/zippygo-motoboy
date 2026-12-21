@@ -5,6 +5,7 @@ import { hasLocationDisclosureConsent } from '../services/locationDisclosureCons
 import { stopBackgroundLocation } from '../services/backgroundLocationLifecycle';
 
 const LOCATION_TASK_NAME = 'background-location-task';
+const TASK_DEADLINE_MS = 25000;
 
 TaskManager.defineTask(
   LOCATION_TASK_NAME,
@@ -26,7 +27,17 @@ TaskManager.defineTask(
     const trackingMode = await getTrackingMode();
     // Cada serviço confere o contexto operacional. GPS e presença não precisam
     // esperar um ao outro; o backend valida sessão/epoch/TTL em ambos.
-    await Promise.all([maintainOperationalPresence(), sendLocation(location, trackingMode)]);
+    // Prazo máximo: com a rede congelada pelo sistema, a chamada pode não terminar. A
+    // tarefa devolve o controle ao Android e a posição segue salva na fila local.
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.allSettled([maintainOperationalPresence(), sendLocation(location, trackingMode)]),
+        new Promise<void>(resolve => { deadline = setTimeout(resolve, TASK_DEADLINE_MS); }),
+      ]);
+    } finally {
+      if (deadline) clearTimeout(deadline);
+    }
 
     // A API V2 controla as etapas da entrega; a tarefa renova presença e envia GPS.
   },

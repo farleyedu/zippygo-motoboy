@@ -22,6 +22,9 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { ChatNotices } from '@/src/chat/ChatNotices';
 import { BrowserTestBanner } from '@/src/ui/BrowserTestBanner';
 import { WebViewport } from '@/src/ui/WebViewport';
+import { KeepAwake } from '@/src/ui/KeepAwake';
+import { WebUpdateBanner } from '@/src/ui/WebUpdateBanner';
+import { initWebInstallPrompt } from '@/services/webInstallPrompt';
 import { NativeNavigationProvider } from '@/src/delivery/NativeNavigationProvider';
 import { OfferPrompt } from '@/src/ui/OfferPrompt';
 import { OperationalConflictDialog } from '@/src/ui/OperationalConflictDialog';
@@ -45,6 +48,7 @@ export const unstable_settings = {
 };
 
 SplashScreen.preventAutoHideAsync();
+if (Platform.OS === 'web') initWebInstallPrompt();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -77,7 +81,9 @@ export default function RootLayout() {
       <DeliveryCompletionProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <BrowserTestBanner />
+        <WebUpdateBanner />
         <WebViewport />
+        <KeepAwake />
         <NativeNavigationProvider><View style={{ flex: 1 }}><RootLayoutNav /><ChatNotices /><OfferPrompt /><OperationalConflictDialog /></View></NativeNavigationProvider>
       </GestureHandlerRootView>
       </DeliveryCompletionProvider>

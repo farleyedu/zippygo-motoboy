@@ -62,7 +62,8 @@ export function consumeOfferNoticeParam(): string | null {
   } catch { return null; }
 }
 let registrationFlight: Promise<void> | null = null;
-export function registerWebOfferPush(sessionId: string, settings: { sound: boolean; vibration: boolean }): Promise<void> {
+/** A mesma inscrição recebe ofertas e mensagens do chat; muted/mentionAlerts valem só para o chat. */
+export function registerWebOfferPush(sessionId: string, settings: { sound: boolean; vibration: boolean; muted?: boolean; mentionAlerts?: boolean }): Promise<void> {
   if (!webNotificationPermission().granted) return Promise.resolve();
   if (registrationFlight) return registrationFlight;
   const work = (async () => {

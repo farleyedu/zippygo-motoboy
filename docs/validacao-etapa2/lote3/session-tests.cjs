@@ -123,11 +123,15 @@ test('repetição após timeout reutiliza attemptId e mantém tentativa recuper�
   assert.equal(await f.store.start(), false); assert.equal(f.saved(), null);
   assert.equal(await f.store.start(), true); assert.deepEqual(received, ['attempt-qa', 'attempt-qa']);
 });
-test('início duplicado e logout durante início não compartilham a operação', async () => {
-  const wait = deferred(); const f = fixture(false, { start: async () => wait.promise });
+test('início duplicado reaproveita a abertura; logout espera ela terminar e encerra o turno', async () => {
+  const wait = deferred(); let starts = 0;
+  const f = fixture(false, { start: async () => { starts++; return wait.promise; } });
   const first = f.store.start(); await new Promise(setImmediate);
-  assert.equal(await f.store.start(), false); assert.equal(await f.store.end('logout'), false);
-  wait.resolve(token); assert.equal(await first, true); assert.equal(f.count('end'), 0);
+  const again = f.store.start(), logout = f.store.end('logout'); await new Promise(setImmediate);
+  assert.equal(starts, 1); assert.equal(f.count('end'), 0);
+  wait.resolve(token);
+  assert.equal(await first, true); assert.equal(await again, true); assert.equal(await logout, true);
+  assert.equal(starts, 1); assert.equal(f.count('end'), 1); assert.equal(f.saved(), null);
 });
 test('resposta atrasada de outro contexto não salva token nem inicia GPS', async () => {
   const wait = deferred(); const f = fixture(false, { start: async () => wait.promise });
@@ -166,10 +170,17 @@ test('permissão revogada pausa GPS, preservando operação e fila do servidor',
   assert.equal(await f.store.tick(), false); assert.equal(f.store.getSnapshot().phase, 'permission-required');
   assert.ok(f.saved()); assert.equal(f.count('end'), 0); assert.equal(f.count('clear'), 0);
 });
-test('pedidos atuais, próximos ou retorno bloqueiam encerramento sem DELETE', async () => {
+test('com pedidos ou retorno, a recusa do servidor preserva tudo; só a confirmação explícita encerra', async () => {
   for (const queue of [{ ...blankQueue, current: {} }, { ...blankQueue, next: [{}] }, { ...blankQueue, routeState: 'retornando' }]) {
-    const f = fixture(true, { queue: async () => queue });
-    assert.equal(await f.store.end('logout'), false); assert.ok(f.saved()); assert.equal(f.count('end'), 0); assert.equal(f.count('clear'), 0);
+    const confirmations = [];
+    const f = fixture(true, { queue: async () => queue, end: async (_reason, confirmed) => {
+      confirmations.push(confirmed); if (!confirmed) throw { status: 409, code: 'MOTOBOY_HAS_PENDING_WORK', message: 'Há pedidos em andamento' };
+    } });
+    await f.store.restore();
+    assert.equal(await f.store.end('logout'), false); assert.ok(f.saved()); assert.equal(f.count('clear'), 0); assert.equal(f.count('stopMonitor'), 0);
+    assert.equal(f.store.getSnapshot().pendingWorkEnd, true); assert.equal(f.store.getSnapshot().phase, 'online');
+    assert.equal(await f.store.end('logout', { confirmPendingWork: true }), true);
+    assert.deepEqual(confirmations, [false, true]); assert.equal(f.saved(), null);
   }
 });
 test('409 por transferência pendente ou timeout ao encerrar preservam token e monitoramento', async () => {

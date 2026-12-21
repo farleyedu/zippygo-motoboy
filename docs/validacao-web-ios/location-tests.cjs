@@ -65,14 +65,17 @@ test('permissão web de GPS não exige background, enquanto nativo continua exig
   assert.equal(web.ready, true); assert.equal(web.background.granted, false); assert.equal(web.background.supported, false);
   assert.equal((await load('services/operationalPermissions.ts', mocks('ios')).readOperationalPermissions()).ready, false);
 });
-test('turno web já aberto mantém a entrega se o GPS for revogado; início exige permissão', async () => {
+test('turno web já aberto mantém a entrega se o GPS for revogado; início na web segue sem GPS e avisa a limitação', async () => {
   const permissions = async () => ({ ready: false, foreground: { granted: false }, background: { supported: false }, services: true });
   const route = { ...blankQueue, current: { pedidoId: 99 }, version: 5 };
   const f = fixture(true, { locationOptional: true, permissions, queue: async () => route });
   assert.equal(await f.store.restore(), true); assert.equal(f.store.getSnapshot().phase, 'online');
   assert.equal(f.store.getSnapshot().queue.current.pedidoId, 99); assert.equal(f.count('clear'), 0);
   const start = fixture(false, { locationOptional: true, permissions });
-  assert.equal(await start.store.start(), false); assert.equal(start.count('start'), 0);
+  assert.equal(await start.store.start(), true); assert.equal(start.count('start'), 1); assert.equal(start.count('monitor'), 0);
+  assert.equal(start.store.getSnapshot().phase, 'online'); assert.equal(start.store.getSnapshot().locationLimited, true);
+  const native = fixture(false, { permissions });
+  assert.equal(await native.store.start(), false); assert.equal(native.count('start'), 0);
 });
 test('callback antigo não envia GPS no turno de outra conta', async () => {
   const f = trackingFixture();

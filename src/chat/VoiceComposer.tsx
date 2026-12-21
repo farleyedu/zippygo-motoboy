@@ -5,6 +5,7 @@ import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, typ
 import { ChevronLeft, ChevronUp, Lock, Mic, Pause, Send, Trash2 } from 'lucide-react-native';
 import type { LocalChatFile } from '../../services/communicationApi';
 import { useWa } from './WaKit';
+import { vibrateWeb, WEB_VIBRATION } from '../../services/webVibrate';
 
 // Gravação de voz no padrão do WhatsApp: segurar grava, soltar envia, arrastar para a esquerda
 // cancela (lixeira) e arrastar para cima trava a gravação com as mãos livres.
@@ -18,7 +19,8 @@ type Phase = 'idle' | 'hold' | 'locked' | 'deleting' | 'closing';
 type Feel = 'light' | 'medium' | 'heavy' | 'warning';
 
 function buzz(enabled: boolean, feel: Feel) {
-  if (!enabled || Platform.OS === 'web') return;
+  if (!enabled) return;
+  if (Platform.OS === 'web') { vibrateWeb(WEB_VIBRATION[feel]); return; }
   const run = feel === 'warning' ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
     : Haptics.impactAsync(feel === 'heavy' ? Haptics.ImpactFeedbackStyle.Heavy : feel === 'medium' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
   void run.catch(() => {});

@@ -8,6 +8,7 @@ import { useDeliveryCompletion } from '../contexts/DeliveryCompletionContext';
 import { AccountNotice } from './AccountKit';
 import { Feedback,Screen,Surface,type,Gradient } from './Kit';
 import { useZippyTheme } from './theme';
+import { vibrateWeb, WEB_VIBRATION } from '../../services/webVibrate';
 import Svg,{Defs,RadialGradient,Rect,Stop} from 'react-native-svg';
 
 export const money=(value?:number)=>value==null?'Valor não informado':value.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -38,7 +39,8 @@ export function CheckReceived({label,checked,onChange}:{label:string;checked:boo
   const {colors}=useZippyTheme();return <Pressable accessibilityRole="checkbox" accessibilityState={{checked}} onPress={onChange} style={{minHeight:52,flexDirection:'row',alignItems:'center',gap:10,marginVertical:9}}><View style={{width:21,height:21,borderRadius:6,borderWidth:1,borderColor:checked?colors.accent:colors.line,backgroundColor:checked?colors.accentSoft:colors.card,alignItems:'center',justifyContent:'center'}}>{checked&&<Check size={15} color={colors.accent}/>}</View><Text style={[type.small,{color:colors.ink,flex:1,fontSize:11}]}>{label}</Text></Pressable>;
 }
 function buzz(enabled: boolean, kind: 'tick' | 'arm' | 'done') {
-  if (!enabled || Platform.OS === 'web') return;
+  if (!enabled) return;
+  if (Platform.OS === 'web') { vibrateWeb(WEB_VIBRATION[kind]); return; }
   const run = kind === 'done' ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : kind === 'arm' ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium) : Haptics.selectionAsync();
   void run.catch(() => {});
 }

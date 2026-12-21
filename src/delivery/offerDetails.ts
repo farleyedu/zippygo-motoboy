@@ -12,7 +12,7 @@ export function stopAddress(stop: RouteStop): string {
   return stopNavigationAddress(stop) || 'Endereço não informado · confira com a loja';
 }
 export function stopEarnings(stop: RouteStop, format: (amount?: number | null) => string): string {
-  if (!stop.earnings) return 'Ganho não informado';
+  if (!stop.earnings) return 'Ganho não informado pela loja';
   return ['delivery', 'distance'].includes(stop.earnings.mode)
     ? format(stop.earnings.amount) : `${format(stop.earnings.rate)} ${payModes[stop.earnings.mode]}`;
 }
